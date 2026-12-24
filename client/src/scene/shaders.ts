@@ -95,7 +95,9 @@ export const SKY_V = `out vec2 q; void main(){ q=vec2(gl_VertexID==1?3.:-1.,gl_V
 export const SKY_F = `in vec2 q; out vec4 o; uniform vec3 uRight, uUp, uFwd; uniform sampler2D uSky, uGrain; ${AIR}
 void main(){
   vec3 d=normalize(uFwd+uRight*q.x+uUp*q.y); vec3 c; float az=atan(d.x,-d.z), el=asin(d.y);
-  if(d.y>-.006){ c=texture(uSky,vec2(az/3.4907+.5,1.-(el+.015)/.95)).rgb; c*=c*1.6; }
+  if(d.y>-.006){ // the picture covers 200 degrees; behind you it folds back on itself, and both ends melt together
+    float u=az/3.4907+.5, v=1.-(el+.015)/.95, over=max(abs(az)-1.6,0.), side=sign(az); if(over>0.) u=.5+side*(.4584-over*.16);
+    c=texture(uSky,vec2(u,v)).rgb; if(over>.4) c=mix(c,texture(uSky,vec2(1.-u,v)).rgb,.5*smoothstep(.4,1.5416,over)); c*=c*1.6; }
   else{ float t=-(uEye.y+.9)/d.y; vec2 p=uEye.xz+d.xz*t; float T=uMood.z*.018; float a=texture(uGrain,p*vec2(.035,.11)+vec2(T,T*.6)).r, b=texture(uGrain,p*vec2(.09,.26)-vec2(T*1.7,T)).r, w=a+b-1.;
     float path=exp(-pow(abs(az+w*.25)*6.5,2.))*smoothstep(.02,.30,w+.17)*exp(-t*.004); c=vec3(.006,.013,.019)+vec3(.02,.034,.045)*smoothstep(-.1,.35,w)+vec3(.75,1.13,1.45)*uMoon*.30*path; c=mix(c,vec3(.0145,.031,.044),1.-exp(-t*.02)); }
   c*=mix(vec3(1.),uMoon/max(uMoon.b,.01),.8); c=mix(c,c*vec3(1.7,.36,.38)+vec3(.010,0.,0.),uMood.x); c=mix(c,c*vec3(1.1,1.,.9)+mix(vec3(.24,.095,.036),vec3(.022,.052,.095),smoothstep(.0,.30,abs(el)))*(d.y>0.?1.:.42),uMood.y);

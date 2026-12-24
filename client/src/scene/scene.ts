@@ -191,7 +191,7 @@ export class Scene {
     this.raf = requestAnimationFrame(this.tick);
     this.frameNo++;
     if (this.calm && now > this.busyUntil && this.frameNo % 2) return;
-    const raw = now - this.last;
+    const raw = Math.max(0, now - this.last);
     this.last = now;
     const t0 = performance.now();
     this.move(Math.min(raw / 1000, .05));
@@ -309,7 +309,7 @@ export class Scene {
     const eye: V3 = [to[0] + Math.sin(c.az) * Math.cos(c.el) * dist, to[1] + Math.sin(c.el) * dist, to[2] + Math.cos(c.az) * Math.cos(c.el) * dist];
     let seen = 1;
     if (own1 && b > 0) { // slide from behind the shoulder into the helm
-      const M = this.stand(own1), yaw = (own1.place === 'gate' ? Math.PI : own1.ang + Math.PI) + this.drag.yaw + this.gazeYaw - this.pointer * .22 * (this.drag.on ? 0 : 1), pitch = this.gazePitch + this.drag.pitch, e1 = at(M, [0, 1.84, .10]);
+      const M = this.stand(own1), yaw = (own1.place === 'gate' ? Math.PI : own1.ang + Math.PI) + clamp(this.drag.yaw + this.gazeYaw - this.pointer * .22 * (this.drag.on ? 0 : 1), -1.75, 1.75), pitch = this.gazePitch + this.drag.pitch, e1 = at(M, [0, 1.84, .10]);
       const aim: V3 = [e1[0] + Math.sin(yaw) * Math.cos(pitch) * 4, e1[1] + Math.sin(pitch) * 4, e1[2] + Math.cos(yaw) * Math.cos(pitch) * 4];
       for (let i = 0; i < 3; i++) { eye[i] = mixN(eye[i]!, e1[i]!, b); to[i] = mixN(to[i]!, aim[i]!, b); }
       seen = mixN(1, .06 + .94 * own1.fade, b);

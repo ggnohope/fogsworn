@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import HelmPicker from '../art/HelmPicker';
 import { t } from '../shared/i18n';
 import { createRoom, hasToken, joinRoom, roomFromUrl, savedHelm, savedName } from '../shared/net';
@@ -9,9 +9,12 @@ export default function Home({ connected }: { connected: boolean }) {
   const [helm, setHelm] = useState<Helm>(() => savedHelm() ?? HELMS[Math.floor(Math.random() * HELMS.length)]!);
   const [code, setCode] = useState('');
   const [invited, setInvited] = useState(roomFromUrl);
+  // Waking the server takes about a minute; after two, something else is in the way.
+  const [late, setLate] = useState(false);
+  useEffect(() => { setLate(false); if (connected) return; const timer = setTimeout(() => setLate(true), 120_000); return () => clearTimeout(timer); }, [connected]);
   const ready = connected && name.trim().length > 0;
   // Coming back to a seat needs no form: the page is already sitting down.
-  if (invited && hasToken(invited)) return <p className="center-note">{t('offline')}</p>;
+  if (invited && hasToken(invited)) return <p className="center-note">{t(late ? 'offlineLong' : 'offline')}</p>;
 
   return (
     <section className="home">
@@ -39,7 +42,7 @@ export default function Home({ connected }: { connected: boolean }) {
             </div>
           </>
         )}
-        {!connected && <p className="hint" role="status">{t('offline')} {t('offlineHint')}</p>}
+        {!connected && <p className="hint" role="status">{late ? t('offlineLong') : `${t('offline')} ${t('offlineHint')}`}</p>}
       </form>
     </section>
   );

@@ -135,7 +135,7 @@ fieldset > .check { justify-content: flex-start; }
 
 .end { display: grid; gap: 16px; text-align: center; padding-top: 12px; } .end .panel { text-align: left; } .end .tagline { margin: 0; } .end .actions { justify-content: center; }
 .dawn h1 { color: var(--candle); } .dusk h1 { color: var(--evil); }
-.reveal .chair { min-height: 0; } .reveal .role { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; } .chair.good .role { color: var(--good); } .chair.evil .role { color: var(--evil); } .reveal .chair strong { color: var(--cloak); }
+.reveal .chair { min-height: 0; } .reveal .role { font-weight: 600; } .reveal .role svg { display: inline-block; vertical-align: middle; margin: -4px 4px 0 0; } .chair.good .role { color: var(--good); } .chair.evil .role { color: var(--evil); } .reveal .chair strong { color: var(--cloak); }
 
 .veil { position: fixed; inset: 0; z-index: 20; background: rgba(5, 10, 15, .78); display: grid; place-items: center; padding: 12px; }
 .modal { background: #14222d; border: 1px solid var(--line); border-radius: 12px; width: 100%; max-width: 680px; max-height: calc(100dvh - 24px); display: flex; flex-direction: column; outline: none; }
