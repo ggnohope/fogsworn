@@ -121,7 +121,8 @@ const arch = (a, rad, w, h) => at(M.mul(M.ry(a), M.t(0, 0, -rad)), () => {
     F(a1, a0, c0, c1); F(i1, i0, a0, a1); F(c1, c0, o0, o1); F(P(t1, -.4, -D), P(t0, -.4, -D), i0, i1); F(o1, o0, P(t0, E, -D), P(t1, E, -D)); F(P(t0, -.4, -D), P(t1, -.4, -D), P(t1, E, -D), P(t0, E, -D));
     F(P(t0, -.4, -D), P(t0, E, -D), P(t0, E, D), P(t0, -.4, D)); F(P(t1, -.4, D), P(t1, E, D), P(t1, E, -D), P(t1, -.4, -D));
   }
-  for (let i = 0; i < 7; i++) at(M.t((i - 3) * .78, h + w * 1.32 + .62 + (i === 0 || i === 6 ? -.45 : 0), 0), () => rnd() < .8 && block(.74, .5, .95, mix(stone, dark, rnd() * .6)));
+  // three loose stones left on the crown of the arch
+  for (const i of [-1, 0, 1]) at(M.mul(M.t(i * .72, h + w * 1.32 + .60 - Math.abs(i) * .17, 0), M.rz(-i * .2)), () => block(.68, .42 + .1 * (i === 0), .92, mix(stone, dark, .15 + .2 * (i + 1))));
 });
 arch(0, 8.1, 2.05, 3.2); arch(1.02, 8.3, 1.7, 2.6); arch(-1.02, 8.3, 1.7, 2.6);
 [[.53, 6.4, 0], [-.53, 4.6, 1], [1.5, 3.4, 1], [-1.5, 5.6, 0], [2.1, 1.7, 1], [-2.15, 2.6, 1]].forEach(([a, h, b]) => column(-Math.sin(a) * 8, -Math.cos(a) * 8, h, b));

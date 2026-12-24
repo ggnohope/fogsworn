@@ -34,7 +34,7 @@ export default function App() {
         <span className="wordmark">Fogsworn</span>
         <nav>
           <button className="icon" onClick={() => setLang(lang === 'vi' ? 'en' : 'vi')} title={t('switchLang')} aria-label={t('switchLang')}>{lang === 'vi' ? 'EN' : 'VI'}</button>
-          {three && playing && state.you >= 0 && <button className="icon" aria-pressed={pov === 'first'} onClick={togglePov} title={t(pov === 'first' ? 'pov.third' : 'pov.first')} aria-label={t(pov === 'first' ? 'pov.third' : 'pov.first')}><Eye /></button>}
+          {three && playing && state.game!.phase !== 'OVER' && state.you >= 0 && <button className="icon" aria-pressed={pov === 'first'} onClick={togglePov} title={t(pov === 'first' ? 'pov.third' : 'pov.first')} aria-label={t(pov === 'first' ? 'pov.third' : 'pov.first')}><Eye /></button>}
           {state && <button className="icon" aria-pressed={three} onClick={toggleStage} title={t(three ? 'flat' : 'three')} aria-label={t(three ? 'flat' : 'three')}>3D</button>}
           <button className="icon" onClick={toggleMute} title={t(muted ? 'unmute' : 'mute')} aria-label={t(muted ? 'unmute' : 'mute')}><Sound off={muted} /></button>
           <button className="icon" onClick={() => setRules(true)} title={t('rules')} aria-label={t('rules')}><Help /></button>
