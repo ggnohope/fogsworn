@@ -1,0 +1,12 @@
+# Render Blueprint: Dashboard > New > Blueprint > pick this repo.
+# One Docker web service serves both the web client and the /ws WebSocket.
+services:
+  - type: web
+    name: fogsworn
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /
+    # Deploy a push to main only after GitHub Actions CI (.github/workflows/ci.yml) passes.
+    autoDeployTrigger: checksPass

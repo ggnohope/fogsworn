@@ -1,0 +1,7 @@
+client/node_modules
+client/dist
+server/target
+tools
+**/data
+_to_delete
+.git

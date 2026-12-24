@@ -1,0 +1,73 @@
+# Fogsworn
+
+A hidden-role game for 5–10 friends in the browser, in 3D, in Vietnamese and English. Knights sit at a round
+stone table in a ruined lake castle; some of them serve Mordred. The rules and role names follow the Arthurian
+hidden-role classics; the game's name, artwork, characters, texts and sounds are original.
+
+- **Backend:** Java 21 + Spring Boot (WebSocket, Jackson), built with Maven. The server owns every rule and
+  sends each seat only what that player may know, so a secret never reaches the wrong browser.
+- **Frontend:** React + TypeScript + Vite. The table is drawn with plain WebGL2, no 3D library.
+- Talk happens outside the game (Discord, Zalo…): the host can put the call link in the lobby.
+
+## Quick start
+
+With JDK 21 and Maven installed:
+
+```bash
+cd server
+mvn package
+java -jar target/fogsworn.jar
+```
+
+Without Maven, `./mvnw package` does the same once `server/.mvn/wrapper/maven-wrapper.properties` exists.
+The first build downloads the Spring libraries and Node.js, so it needs a network connection. Open
+http://localhost:8080, type a name, press **Create a room** and send the invite link to your friends.
+The host can fill empty chairs with computer players. Change the port with `PORT=9000`.
+
+## Deploying on Render
+
+The repo ships a `render.yaml` (free plan, Singapore). Push the repo to GitHub, then in Render: Dashboard →
+**New** → **Blueprint** → pick the repo → **Apply**. A push to `main` goes live only when both jobs of
+`.github/workflows/ci.yml` are green. The free plan sleeps after about 15 minutes without visitors, takes about
+a minute to wake, and does not keep rooms across a sleep or a deploy.
+
+Any other Docker host works too: `docker build -t fogsworn . && docker run -p 8080:8080 fogsworn`.
+
+## Development
+
+```bash
+cd server && mvn spring-boot:run           # server on :8080
+cd client && npm install && npm run dev    # http://localhost:5173, proxies /ws to :8080
+```
+
+- `mvn test` in `server/`: rules, whole games with computer players at every table size, and a test that no view
+  sent to a player gives away what that player may not know.
+- `node scripts/smoke-multiplayer.mjs http://localhost:8080 7`: plays a full game over real sockets.
+- `npm run typecheck` in `client/`.
+
+Rooms are saved as `data/rooms/CODE.jsonl` and replayed after a restart. `DATA_DIR=/path` moves the folder,
+`DATA_DIR=none` turns saving off.
+
+## The 3D table
+
+`client/src/scene/` holds the scene: `scene.ts` (knights, camera, drawing), `shaders.ts`, `gl.ts` (helpers) and
+`Stage.tsx`, which turns the game state into what the table shows.
+
+- **Two views:** third person sees the whole table, first person sits in your chair (drag to look around). The
+  eye button switches; the choice is remembered on the device.
+- **Speed:** the light on the castle is worked out in advance and stored in two textures (moon and candles), so
+  a frame only has to shade the knights. On slow devices the scene lowers its resolution, then drops the moving
+  shadows. `localStorage['fs.q'] = 'low'` or `'high'` fixes the level.
+- **No WebGL2?** The game falls back to a flat table with the same controls. The **3D** button does so by hand.
+
+The files in `client/public/scene/` are generated, not drawn by hand. To change the castle or the knights, edit
+the scripts in `tools/scene/` and run `tools/scene/build.sh` (needs Node 22, gcc, Python with numpy and Pillow;
+about six minutes).
+
+| Script | Does |
+| --- | --- |
+| `sculpt.mjs` | models the knights, helms, chair, swords and lantern |
+| `lod.c` | cuts each model to a few thousand triangles and bakes soft shade into it |
+| `world.mjs` | builds the ruins and the table and lays them out on one texture |
+| `bake.c`, `sky.c` | ray-trace moonlight and candlelight; paint the sky |
+| `pack.py` | writes `client/public/scene/` |
