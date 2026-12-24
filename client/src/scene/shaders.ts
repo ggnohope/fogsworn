@@ -9,7 +9,7 @@ vec3 tone(vec3 c){
 vec3 air(vec3 c,vec3 p){
   vec3 d=p-uEye; float D=length(d); d/=D; float far=max(D-9.,0.);
   float low=exp(-max(p.y+.2,0.)*.55), f=1.-exp(-far*(.006+.014*low)-max(length(p.xz)-8.,0.)*.040*low);
-  vec3 fog=uFog*(1.+1.3*pow(max(dot(d,normalize(vec3(uMoonDir.x*.3,.12,uMoonDir.z))),0.),6.));
+  float g=max(dot(d,vec3(-.1786,.1701,-.9640)),0.); g*=g*g; vec3 fog=uFog*(1.+1.3*g*g); // brighter toward the moon
   return mix(c,fog,f);
 }`;
 /** Up to six moving lights: lanterns, shining swords, the red glow of the last phase. */
@@ -34,7 +34,7 @@ void main(){
       s=min(s,smoothstep(uTable.x-.14,uTable.x+.14,length(wp.xz-uMoonDir.xz*-1./uMoonDir.y*(1.-wp.y)))); float under=smoothstep(uTable.x*.6,uTable.x*1.12,length(wp.xz)); m*=mix(.32,1.,under); w*=mix(.5,1.,under); } }
   float lit=smoothstep(.012,.05,dot(m,vec3(.33)));
   vec3 c=m*uMoon*mix(1.,mix(.34,1.,s),lit)+w*uWarm;
-  for(int i=0;i<uLamps;i++){ vec3 d=uLampAt[i].xyz-wp; float q=dot(d,d); c+=uLampCol[i]*vec3(.17,.155,.14)*max(dot(n,d)/sqrt(q),0.)/(1.+q*uLampAt[i].w*2.2)*(uLampAt[i].y>1.&&wp.y<.9?smoothstep(uTable.x*.86,uTable.x*1.2,length(wp.xz)):1.); }
+  if(dot(wp.xz,wp.xz)<64.) for(int i=0;i<uLamps;i++){ vec3 d=uLampAt[i].xyz-wp; float q=dot(d,d); c+=uLampCol[i]*vec3(.17,.155,.14)*max(dot(n,d)/sqrt(q),0.)/(1.+q*uLampAt[i].w*2.2)*(uLampAt[i].y>1.&&wp.y<.9?smoothstep(uTable.x*.86,uTable.x*1.2,length(wp.xz)):1.); }
   if(wet>.04){ vec3 r=reflect(-v,normalize(mix(vec3(0.,1.,0.),n,.55))); float g=pow(max(dot(r,uMoonDir),0.),40.)*.5*s;
     vec3 k=uMoon*vec3(.75,1.13,1.45)*g+uFog*.35*pow(1.-max(v.y,0.),3.); for(int i=0;i<5;i++){ vec3 d=uPools[i]-wp; float q=dot(d,d); k+=uWarm*vec3(1.,.42,.13)*pow(max(dot(r,d)/sqrt(q),0.),46.)*3./(1.+q*.5); } c+=k*wet; }
   o=vec4(tone(air(c,wp)),1.);
@@ -47,16 +47,18 @@ vec3 bend(vec3 p,inout vec3 n,float w){ if(uBreath>0.) p.xz*=1.+uBreath*smoothst
   vec2 k=(w>0.?uArm.xy:uArm.zw)*a; vec3 c=vec3(.40*s,1.14,0.); p-=c; float cy=cos(k.y*s),sy=sin(k.y*s),cx=cos(k.x),sx=sin(k.x);
   mat3 R=mat3(cy,0.,-sy,0.,1.,0.,sy,0.,cy)*mat3(1.,0.,0.,0.,cx,-sx,0.,sx,cx); n=R*n; return R*p+c; }`;
 export const MODEL_V = `layout(location=0) in vec3 aP; layout(location=1) in vec2 aAoMat; layout(location=2) in vec4 aN; layout(location=3) in vec3 aC;
-uniform mat4 uVP, uW; out vec3 wp, op, wn, vc; out float ao, vArm; flat out int mt; ${BEND}
-void main(){ vArm=abs(aN.w); vec3 n=aN.xyz, p=bend(aP*uBox.w+uBox.xyz,n,aN.w); op=aP*uBox.w; vec4 w=uW*vec4(p,1.); wp=w.xyz; wn=mat3(uW)*n; vc=aC*aC; ao=aAoMat.x/255.; mt=int(aAoMat.y+.5); gl_Position=uVP*w; }`;
-export const MODEL_F = `in vec3 wp, op, wn, vc; in float ao, vArm; flat in int mt; out vec4 o;
+uniform mat4 uVP, uW; out vec3 wp, op, wn, vc; out float ao; out vec3 rp; flat out int mt; ${BEND}
+void main(){ rp=aP*uBox.w+uBox.xyz; vec3 n=aN.xyz, p=bend(aP*uBox.w+uBox.xyz,n,aN.w); op=aP*uBox.w; vec4 w=uW*vec4(p,1.); wp=w.xyz; wn=mat3(uW)*n; vc=aC*aC; ao=aAoMat.x/255.; mt=int(aAoMat.y+.5); gl_Position=uVP*w; }`;
+export const MODEL_F = `in vec3 wp, op, wn, vc; in float ao; in vec3 rp; flat in int mt; out vec4 o;
 uniform sampler2D uGrain; uniform vec3 uCloak, uFur, uEyes; uniform float uFade, uGlow, uRim, uBump, uOnlyArms; uniform vec2 uTable;
 ${AIR}${LAMPS}${SHADE}
 vec3 lamp(vec3 n,vec3 v,vec3 l,vec3 a,vec3 f0,float r,float me){ vec3 h=normalize(l+v); float nl=max(dot(n,l),0.), nh=max(dot(n,h),0.), vh=max(dot(v,h),0.), k=r*r; k*=k; float d=nh*nh*(k-1.)+1.; return (a*(1.-me)+f0*k/(d*d*max(vh*vh,.1)*(4.*r+2.)))*nl; }
 void main(){
-  if(uOnlyArms>.5&&vArm<.5) discard;
+#ifdef FADE
+  if(uOnlyArms>.5&&(rp.z<.34||rp.y<.86)) discard; // your own forearms, cut off cleanly at the sleeve
   if(uFade<1.){ float d=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); if(d>=uFade) discard; }
-  vec3 n=normalize(wn), v=normalize(uEye-wp);
+#endif
+  vec3 n=normalize(wn), v=normalize(uEye-wp); if(!gl_FrontFacing) n=-n;
   if(mt==6){ vec3 e=uGlow>0.?vec3(1.,.42,.10)*2.6*uGlow:uEyes; o=vec4(tone(e),1.); return; }
   vec3 b=abs(n); vec2 t=b.y>b.x&&b.y>b.z?op.xz:b.x>b.z?op.zy:op.xy; vec4 g=texture(uGrain,t*1.7), f=texture(uGrain,t*vec2(3.4,3.4)+.37);
   vec3 a=vc; float r=.8, me=0., sh=0., H=0.;
@@ -70,6 +72,7 @@ void main(){
   else if(mt==8){ float c=smoothstep(.007,0.,abs(g.r-.47)); a*=(.75+.95*g.r)*(1.-.4*c)*(.8+.4*f.g); r=.82; H=.012*g.r+.003*f.g-.003*c; }
   else if(mt==12){ me=1.; r=.2+.14*f.b; a*=1.1; }
   if(uBump>0.){ vec3 px=dFdx(wp), py=dFdy(wp), r1=cross(py,n), r2=cross(n,px); float dt=dot(px,r1); vec3 gr=(dFdx(H)*r1+dFdy(H)*r2)*sign(dt); n=normalize(abs(dt)*n-gr*uBump); }
+  if(!gl_FrontFacing) a*=.12;
   vec3 f0=mix(vec3(.04),a,me); float s=shade(wp+normalize(wn)*.05);
   vec3 c=uMoon*vec3(.754,1.134,1.45)*lamp(n,v,uMoonDir,a,f0,r,me)*s*mix(.6,1.,ao);
   vec3 d=vec3(0.,1.55,.02)-wp; float q=dot(d,d), oc=1.; if(wp.y<.96) oc=smoothstep(uTable.x*.875,uTable.x*1.15,length(mix(wp.xz,vec2(0.),(1.-wp.y)/(1.55-wp.y))));
@@ -83,6 +86,8 @@ void main(){
   if(mt==12) c+=vec3(1.,.55,.16)*uGlow*1.1*(.35+.65*nv);
   o=vec4(tone(air(c,wp)),1.);
 }`;
+/** Throwing pixels away slows every phone down, so only a knight in the mist is drawn with it. */
+export const MODEL_FADE_F = `#define FADE\n${MODEL_F}`;
 export const DEPTH_V = `layout(location=0) in vec3 aP; layout(location=2) in vec4 aN; uniform mat4 uSun, uW; ${BEND} void main(){ vec3 n=aN.xyz; gl_Position=uSun*uW*vec4(bend(aP*uBox.w+uBox.xyz,n,aN.w),1.); }`;
 export const DEPTH_F = `void main(){}`;
 
@@ -93,16 +98,16 @@ void main(){
   if(d.y>-.006){ c=texture(uSky,vec2(az/3.4907+.5,1.-(el+.015)/.95)).rgb; c*=c*1.6; }
   else{ float t=-(uEye.y+.9)/d.y; vec2 p=uEye.xz+d.xz*t; float T=uMood.z*.018; float a=texture(uGrain,p*vec2(.035,.11)+vec2(T,T*.6)).r, b=texture(uGrain,p*vec2(.09,.26)-vec2(T*1.7,T)).r, w=a+b-1.;
     float path=exp(-pow(abs(az+w*.25)*6.5,2.))*smoothstep(.02,.30,w+.17)*exp(-t*.004); c=vec3(.006,.013,.019)+vec3(.02,.034,.045)*smoothstep(-.1,.35,w)+vec3(.75,1.13,1.45)*uMoon*.30*path; c=mix(c,vec3(.0145,.031,.044),1.-exp(-t*.02)); }
-  c*=mix(vec3(1.),uMoon/max(uMoon.b,.01),.8); c=mix(c,c*vec3(1.7,.36,.38)+vec3(.010,0.,0.),uMood.x); c=mix(c,c*vec3(1.1,1.,.9)+mix(vec3(.40,.17,.075),vec3(.040,.075,.125),smoothstep(-.02,.42,abs(el)))*(d.y>0.?1.:.42),uMood.y);
+  c*=mix(vec3(1.),uMoon/max(uMoon.b,.01),.8); c=mix(c,c*vec3(1.7,.36,.38)+vec3(.010,0.,0.),uMood.x); c=mix(c,c*vec3(1.1,1.,.9)+mix(vec3(.24,.095,.036),vec3(.022,.052,.095),smoothstep(.0,.30,abs(el)))*(d.y>0.?1.:.42),uMood.y);
   float haze=exp(-abs(d.y)*9.)*.35; c=mix(c,uFog*1.2,haze); o=vec4(tone(c),1.);
 }`;
 
 /** Flames, halos, mist and soft contact shadows, all in one instanced draw. Colour is premultiplied; alpha 0 adds light. */
 export const SPRITE_V = `layout(location=0) in vec3 aAt; layout(location=1) in vec4 aSize; layout(location=2) in vec4 aCol; // size: w, h, kind, phase
-uniform mat4 uVP; uniform vec3 uRight, uUp; out vec2 q; out vec4 c; out vec3 wp; flat out float kind; flat out float ph;
+uniform mat4 uVP; uniform vec3 uRight, uUp; uniform vec3 uEye, uMoonDir, uFog; out vec2 q; out vec4 c; out vec3 wp, mist; flat out float kind; flat out float ph;
 void main(){ q=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.; kind=aSize.z; ph=aSize.w; c=aCol; vec3 r=normalize(uRight), u=normalize(uUp); if(kind<.5||kind>5.5){ r=vec3(1.,0.,0.); u=vec3(0.,0.,-1.); } else if(kind<1.5) u=vec3(0.,1.,0.);
-  wp=aAt+r*q.x*aSize.x+u*q.y*aSize.y; gl_Position=uVP*vec4(wp,1.); }`;
-export const SPRITE_F = `in vec2 q; in vec4 c; in vec3 wp; flat in float kind, ph; out vec4 o; uniform sampler2D uGrain; ${AIR}
+  wp=aAt+r*q.x*aSize.x+u*q.y*aSize.y; mist=uFog*aCol.rgb*(1.+pow(max(dot(normalize(wp-uEye),vec3(uMoonDir.x*.3,.1,uMoonDir.z)),0.),6.)); gl_Position=uVP*vec4(wp,1.); }`;
+export const SPRITE_F = `in vec2 q; in vec4 c; in vec3 wp, mist; flat in float kind, ph; out vec4 o; uniform sampler2D uGrain; ${AIR}
 void main(){
   float r=length(q), T=uMood.z;
   if(kind<.5){ o=vec4(0.,0.,0.,c.a*pow(max(1.-r,0.),1.3)); return; } // contact shadow
@@ -113,6 +118,7 @@ void main(){
   if(kind>5.5){ float R=length(wp.xz); m*=smoothstep(4.2,6.8,R)*smoothstep(15.,9.,R)*smoothstep(6.5,1.5,wp.z); }
   else if(kind>3.5&&kind<4.5){ m=(.35+.65*m)*smoothstep(1.,.2,abs(q.x))*smoothstep(1.,.55,q.y)*smoothstep(-1.,-.2,q.y); o=vec4(c.rgb*uMoon*m,0.); return; } // moon shaft
   else m*=smoothstep(1.,.35,r);
-  vec3 f=uFog*c.rgb*(1.+pow(max(dot(normalize(wp-uEye),vec3(uMoonDir.x*.3,.1,uMoonDir.z)),0.),6.)); f+=uWarm*vec3(1.,.42,.13)*.16*exp(-.22*dot(wp.xz,wp.xz))*step(5.5,kind);
-  float k=m*c.a; o=vec4(tone(f)*k,k);
+  float k=m*c.a; if(k<.004) discard;
+  vec3 f=mist; if(kind>5.5) f+=uWarm*vec3(1.,.42,.13)*.16*exp(-.22*dot(wp.xz,wp.xz));
+  o=vec4(tone(f)*k,k);
 }`;

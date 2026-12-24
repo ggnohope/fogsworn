@@ -1,5 +1,5 @@
 import type { Emote, Helm } from '../shared/types';
-import { DEPTH_F, DEPTH_V, MODEL_F, MODEL_V, RUINS_F, RUINS_V, SKY_F, SKY_V, SPRITE_F, SPRITE_V } from './shaders';
+import { DEPTH_F, DEPTH_V, MODEL_F, MODEL_FADE_F, MODEL_V, RUINS_F, RUINS_V, SKY_F, SKY_V, SPRITE_F, SPRITE_V } from './shaders';
 import { at, chain, clamp, grain, hex, look, mixN, mul, norm, ortho, part, persp, picture, program, RX, RY, RZ, S, T, TAU, texture, turn, type Mat, type Part, type Program, type V3 } from './gl';
 
 export type SwordLook = 'idle' | 'now' | 'won' | 'lost';
@@ -18,7 +18,7 @@ export interface SeatLook {
 }
 export interface Look { seats: SeatLook[]; you: number; view: View; mood: Mood; swords: SwordLook[]; focus: number }
 /** Where a seat is on screen, in CSS pixels: the helm, the name, and how big the helm looks. */
-export interface Spot { x: number; y: number; nameX: number; nameY: number; size: number; shown: boolean; /** -1 or 1: off the left or right of the screen, the name waits at the edge. */ edge: number }
+export interface Spot { x: number; y: number; nameY: number; size: number; shown: boolean; /** -1 or 1: off the left or right of the screen, the name waits at the edge. */ edge: number }
 /** Over the shoulder of your own knight, or through its visor. */
 export type Pov = 'third' | 'first';
 export type Quality = 'auto' | 'high' | 'low';
@@ -34,18 +34,18 @@ const RING = [3.02, 3.02, 3.02, 3.02, 3.02, 3.1, 3.28, 3.48, 3.68, 3.88, 4.08];
 const WARM: V3 = [1, .332, .063];
 /** Elevation, target, and how much of the scene must fit: half a width and half a height, wide and tall screens. */
 const VIEWS: Record<View, { el: [number, number]; to: V3; w: [number, number]; h: number }> = {
-  lobby: { el: [.22, .30], to: [0, 1.25, -.1], w: [4.6, 3.5], h: 2.9 },
-  table: { el: [.265, .36], to: [0, 1.12, -.1], w: [4.15, 3.45], h: 3.05 },
-  votes: { el: [.36, .46], to: [0, 1.2, 0], w: [3.9, 3.35], h: 2.9 },
+  lobby: { el: [.22, .30], to: [0, 1.25, -.1], w: [4.6, 3.75], h: 2.9 },
+  table: { el: [.265, .36], to: [0, 1.12, -.1], w: [4.15, 3.65], h: 3.05 },
+  votes: { el: [.36, .46], to: [0, 1.2, 0], w: [3.9, 3.55], h: 2.9 },
   gate: { el: [.13, .17], to: [0, 1.75, -3.6], w: [3.4, 2.6], h: 2.6 },
   swords: { el: [.42, .46], to: [0, 1.25, -.5], w: [2.5, 2.1], h: 1.9 },
   close: { el: [.19, .30], to: [0, 1.35, -.2], w: [3.6, 3.2], h: 2.6 },
-  end: { el: [.17, .26], to: [0, 1.45, -.2], w: [4.4, 3.5], h: 2.9 },
+  end: { el: [.17, .26], to: [0, 1.45, -.2], w: [4.4, 3.75], h: 2.9 },
 };
 const MOODS: Record<Mood, { moon: V3; warm: number; fog: V3; blood: number; dawn: number }> = {
   night: { moon: [1, 1, 1], warm: 1, fog: [.0145, .0315, .0445], blood: 0, dawn: 0 },
   blood: { moon: [.85, .27, .16], warm: .52, fog: [.042, .009, .012], blood: 1, dawn: 0 },
-  dawn: { moon: [1.75, 1.0, .62], warm: .95, fog: [.115, .066, .046], blood: 0, dawn: 1 },
+  dawn: { moon: [1.7, 1.0, .64], warm: .95, fog: [.072, .043, .036], blood: 0, dawn: 1 },
 };
 
 interface Knight {
@@ -83,7 +83,7 @@ export class Scene {
   pov: Pov = 'third';
   still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   private gl!: WebGL2RenderingContext;
-  private prog!: Record<'ruins' | 'model' | 'depth' | 'sky' | 'sprite', Program>;
+  private prog!: Record<'ruins' | 'model' | 'faded' | 'depth' | 'sky' | 'sprite', Program>;
   private parts: Record<string, Part> = {};
   private tex!: Record<'moon' | 'warm' | 'sky' | 'floor' | 'grain' | 'shadow', WebGLTexture>;
   private shadowFbo!: WebGLFramebuffer;
@@ -92,15 +92,15 @@ export class Scene {
   private assets!: Assets;
   private want: Look = { seats: [], you: -1, view: 'lobby', mood: 'night', swords: ['idle', 'idle', 'idle', 'idle', 'idle'], focus: -1 };
   private knights = new Map<Helm, Knight>();
-  private cam = { el: .22, x: 0, y: 1.25, z: -.1, w: 5.4, h: 3.4, top: 0, bottom: 0, az: 0 };
+  private cam = { el: .22, x: 0, y: 1.25, z: -.1, w: 5.4, h: 3.4, top: 0, bottom: 0, right: 0, az: 0 };
   private ring = 3.02; private inside = 0; private gazeYaw = 0; private gazePitch = -.16;
   private drag = { on: false, id: -1, x: 0, y: 0, yaw: 0, pitch: 0, back: false };
-  private inset = { top: 0, bottom: 0 };
+  private inset = { top: 0, bottom: 0, right: 0 };
   private mood = { ...MOODS.night, moon: [...MOODS.night.moon] as V3, fog: [...MOODS.night.fog] as V3 };
   private swordGlow = [0, 0, 0, 0, 0];
   private time = 0; private last = 0; private raf = 0; private frameNo = 0; private busyUntil = 0; private first = true;
   private slow = 0; private ema = 16.7; private warmup = 0; private drawn = 0; private fpsAt = 0; private pointer = 0;
-  private dead = false;
+  private dead = false; private touch = matchMedia('(pointer: coarse)').matches; private raised = false; private good = 0;
 
   constructor(private canvas: HTMLCanvasElement, private quality: Quality = 'auto') {}
 
@@ -112,6 +112,7 @@ export class Scene {
     const memory = (navigator as { deviceMemory?: number }).deviceMemory ?? 8;
     const small = this.quality === 'low' || (this.quality === 'auto' && (memory <= 3 || gl.getParameter(gl.MAX_TEXTURE_SIZE) < 4096));
     if (this.quality === 'low') this.stats.level = 2;
+    if (this.quality === 'auto') this.recall(gl);
     this.assets = await load(small);
     if (this.dead) return;
     this.setup();
@@ -137,9 +138,11 @@ export class Scene {
     cancelAnimationFrame(this.raf);
     if (!on) { this.last = performance.now(); this.warmup = 0; this.raf = requestAnimationFrame(this.tick); }
   }
-  /** Space at the top and bottom that the interface covers, in CSS pixels. */
-  insets(top: number, bottom: number): void { if (top !== this.inset.top || bottom !== this.inset.bottom) { this.inset = { top, bottom }; this.wake(1500); } }
-  set(l: Look): void { if (l.view !== this.want.view || l.focus !== this.want.focus) this.drag.back = true; this.want = l; this.wake(3500); }
+  /** Space that the interface covers, in CSS pixels. On a phone held sideways the panel stands on the right. */
+  insets(top: number, bottom: number, right = 0): void { const i = this.inset; if (top !== i.top || bottom !== i.bottom || right !== i.right) { this.inset = { top, bottom, right }; this.wake(1500); } }
+  /** The right edge of the free part of the screen, for keeping names inside it. */
+  get width(): number { return this.canvas.clientWidth - this.cam.right; }
+  set(l: Look): void { if (l.view !== this.want.view || l.focus !== this.want.focus) this.drag.back = true; this.want = l; this.wake(20000); }
   emote(seat: number, e: Emote, at0: number): void { const k = this.knights.get(this.want.seats[seat]?.helm as Helm); if (k) k.emote = { e, at: at0, t0: this.time }; this.wake(3000); }
   resize(): void { this.wake(500); }
   /** For pictures: runs the clock forward, then draws one frame. */
@@ -159,7 +162,7 @@ export class Scene {
 
   private setup() {
     const gl = this.gl, a = this.assets;
-    this.prog = { ruins: program(gl, RUINS_V, RUINS_F), model: program(gl, MODEL_V, MODEL_F), depth: program(gl, DEPTH_V, DEPTH_F), sky: program(gl, SKY_V, SKY_F), sprite: program(gl, SPRITE_V, SPRITE_F) };
+    this.prog = { ruins: program(gl, RUINS_V, RUINS_F), model: program(gl, MODEL_V, MODEL_F), faded: program(gl, MODEL_V, MODEL_FADE_F), depth: program(gl, DEPTH_V, DEPTH_F), sky: program(gl, SKY_V, SKY_F), sprite: program(gl, SPRITE_V, SPRITE_F) };
     for (const [k, [off]] of Object.entries(a.head.parts)) this.parts[k] = part(gl, a.buf, a.base + off, k === 'ruins' || k === 'table' ? 'ruins' : 'model');
     const shadow = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, shadow);
@@ -198,28 +201,40 @@ export class Scene {
     if (now - this.fpsAt > 500) { this.stats.fps = Math.round((this.drawn * 1000) / (now - this.fpsAt)); this.drawn = 0; this.fpsAt = now; }
     if (this.quality !== 'high') this.adapt(raw, now);
   };
-  /** Too slow for a while: first draw fewer pixels, then drop the moving shadows, then fewer pixels again. */
+  /** Starts at the level this device settled on last time; a new phone starts a little below full sharpness. */
+  private recall(gl: WebGL2RenderingContext) {
+    try { const f = JSON.parse(localStorage.getItem('fs.fit') ?? 'null') as { s: number; l: number } | null; if (f && f.s >= .5 && f.s <= 1) { this.stats.scale = f.s; this.stats.level = f.l; return; } } catch { /* storage unavailable */ }
+    const name = String(gl.getParameter(gl.RENDERER));
+    if (this.touch && !/apple/i.test(name)) this.stats.scale = .8;
+  }
+  /** Too slow for a while: first draw fewer pixels, then drop the moving shadows, then fewer pixels again. Fast for long: try one step up, once. */
   private adapt(raw: number, now: number) {
     if (raw > 250 || ++this.warmup < 45 || (this.calm && now > this.busyUntil)) return;
     this.ema = mixN(this.ema, raw, .08);
-    if (this.ema < 21) { this.slow = 0; return; }
+    const s = this.stats, keep = () => { try { localStorage.setItem('fs.fit', JSON.stringify({ s: +s.scale.toFixed(3), l: s.level })); } catch { /* ignore */ } };
+    if (this.ema < 21) {
+      this.slow = 0;
+      if (this.ema < 17.6 && !this.raised && s.scale < 1 && ++this.good > 400) { this.raised = true; this.good = 0; s.scale = Math.min(1, s.scale / .85); keep(); }
+      return;
+    }
+    this.good = 0;
     if (++this.slow < 30) return;
-    this.slow = 0; this.warmup = 15; this.ema = 17;
-    const s = this.stats;
+    this.slow = 0; this.warmup = 15; this.ema = 17; this.raised = true;
     if (s.scale > .8 || (s.level >= 2 && s.scale > .55)) s.scale *= .85;
     else if (s.level < 2) s.level++;
+    keep();
   }
 
   // ------------------------------------------------------------------ what moves
   private move(dt: number) {
-    const w = this.want, t = (this.time += dt), n = Math.max(w.seats.length, 1), tall = this.canvas.clientWidth < this.canvas.clientHeight ? 1 : 0;
+    const w = this.want, t = (this.time += dt), n = Math.max(w.seats.length, 1), tall = this.canvas.clientWidth - this.inset.right < this.canvas.clientHeight ? 1 : 0;
     const v = VIEWS[w.view], c = this.cam, k = this.first || this.still ? 1 : ease(dt, w.view === 'gate' ? 1.1 : 1.9), tr = this.want.seats.length ? RING[Math.min(10, n)]! : 3.02;
     this.ring = mixN(this.ring, tr, this.first ? 1 : ease(dt, 2.2)); const SEAT_R = this.ring, more = tr - 3.02, close = w.view === 'swords' || w.view === 'gate' ? .55 : 1;
     c.el = mixN(c.el, v.el[tall], k); c.x = mixN(c.x, v.to[0], k); c.y = mixN(c.y, v.to[1], k); c.z = mixN(c.z, v.to[2], k); c.w = mixN(c.w, v.w[tall] + more * close * (tall ? .82 : 1), k); c.h = mixN(c.h, v.h + more * close * .4, k);
     // first person: look where the table looks, unless the player is looking around
     const d = this.drag, own = this.mine, inside = this.pov === 'first' && own && w.view !== 'lobby' && w.view !== 'end' ? 1 : 0; this.inside = this.first || this.still ? inside : clamp(this.inside + Math.sign(inside - this.inside) * dt * 1.25);
     if (d.back && !d.on) { d.yaw = mixN(d.yaw, 0, ease(dt, 2.5)); d.pitch = mixN(d.pitch, 0, ease(dt, 2.5)); }
-    const ki = this.first ? 1 : ease(dt, 5); c.top = mixN(c.top, this.inset.top, ki); c.bottom = mixN(c.bottom, this.inset.bottom, ki);
+    const ki = this.first ? 1 : ease(dt, 5); c.top = mixN(c.top, this.inset.top, ki); c.bottom = mixN(c.bottom, this.inset.bottom, ki); c.right = mixN(c.right, this.inset.right, ki);
     c.az = this.still ? 0 : mixN(c.az, Math.sin(t * .11) * .035 + this.pointer * .07 + (w.view === 'lobby' || w.view === 'end' ? Math.sin(t * .07) * .09 : 0), ease(dt, 1.5));
     const m = MOODS[w.mood], q = this.mood, km = this.first ? 1 : ease(dt, 1.3);
     for (let i = 0; i < 3; i++) { q.moon[i] = mixN(q.moon[i]!, m.moon[i]!, km); q.fog[i] = mixN(q.fog[i]!, m.fog[i]!, km); }
@@ -285,12 +300,12 @@ export class Scene {
   }
 
   private draw() {
-    const gl = this.gl, cv = this.canvas, W = cv.clientWidth || 1, H = cv.clientHeight || 1, touch = matchMedia('(pointer: coarse)').matches;
+    const gl = this.gl, cv = this.canvas, W = cv.clientWidth || 1, H = cv.clientHeight || 1, touch = this.touch;
     const dpr = Math.min(devicePixelRatio || 1, this.quality === 'low' ? 1.25 : touch ? 2 : 2) * this.stats.scale, pw = Math.max(1, Math.round(W * dpr)), ph = Math.max(1, Math.round(H * dpr));
     if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
     this.stats.width = pw; this.stats.height = ph; this.stats.tris = 0; this.stats.calls = 0;
     const SEAT_R = this.ring, wide = (SEAT_R - .62) / 2.4, own1 = this.mine;
-    const c = this.cam, t = this.time, q = this.mood, asp = W / H, b0 = this.inside * this.inside * (3 - 2 * this.inside), b = own1 ? b0 : 0, inFov = asp > 1 ? clamp(2 * Math.atan(1.03 / asp), .85, 1.25) : 1.36, fov = mixN(.803, inFov, b), t2 = Math.tan(fov / 2), tThird = Math.tan(.803 / 2), cb = Math.min(c.bottom, H * .52 - c.top * .5), hv = clamp(1 - (c.top + cb) / H, .2, 1), dist = Math.max(c.w / (tThird * asp), c.h / (tThird * hv)), to: V3 = [c.x, c.y, c.z];
+    const c = this.cam, t = this.time, q = this.mood, asp = W / H, free = (W - c.right) / H, b0 = this.inside * this.inside * (3 - 2 * this.inside), b = own1 ? b0 : 0, inFov = free > 1 ? clamp(2 * Math.atan(1.03 / free), .85, 1.25) : 1.36, fov = mixN(.803, inFov, b), t2 = Math.tan(fov / 2), tThird = Math.tan(.803 / 2), cb = Math.min(c.bottom, H * .52 - c.top * .5), hv = clamp(1 - (c.top + cb) / H, .2, 1), dist = Math.max(c.w / (tThird * free), c.h / (tThird * hv)), to: V3 = [c.x, c.y, c.z];
     const eye: V3 = [to[0] + Math.sin(c.az) * Math.cos(c.el) * dist, to[1] + Math.sin(c.el) * dist, to[2] + Math.cos(c.az) * Math.cos(c.el) * dist];
     let seen = 1;
     if (own1 && b > 0) { // slide from behind the shoulder into the helm
@@ -299,7 +314,7 @@ export class Scene {
       for (let i = 0; i < 3; i++) { eye[i] = mixN(eye[i]!, e1[i]!, b); to[i] = mixN(to[i]!, aim[i]!, b); }
       seen = mixN(1, .06 + .94 * own1.fade, b);
     }
-    const V = look(eye, to), P = persp(fov, asp, mixN(.4, .14, b), 140); P[9] = -(1 - 2 * (c.top / H + hv / 2)); const VP = mul(P, V);
+    const V = look(eye, to), P = persp(fov, asp, mixN(.4, .14, b), 140); P[9] = -(1 - 2 * (c.top / H + hv / 2)); P[8] = c.right / W; const VP = mul(P, V);
     const right: V3 = [V[0]!, V[4]!, V[8]!], up: V3 = [V[1]!, V[5]!, V[9]!], fwd: V3 = [-V[2]!, -V[6]!, -V[10]!];
     const moon = norm([-.42, .60, -.68]), sun = mul(ortho(SEAT_R + 1.95, 1, 30), look([moon[0] * 14, moon[1] * 14, moon[2] * 14], [0, .4, 0]));
     const flick = this.still ? 1 : 1 + (Math.sin(t * 9.1) * .5 + Math.sin(t * 14.7 + 2) * .3 + Math.sin(t * 5.3) * .5) * .035, warm = q.warm * flick;
@@ -309,16 +324,17 @@ export class Scene {
     const items: Item[] = [], lamps: [V3, number, V3][] = [], P_ = this.parts; this.nSprites = 0;
     const order = [...this.knights.values()], low = this.stats.level > 0;
     for (const kn of order) {
-      const a = kn.ang, x = Math.sin(a) * SEAT_R, z = Math.cos(a) * SEAT_R, base = chain(T(x, 0, z), RY(a + Math.PI)), own = kn === own1, hid = own && b > .55, chairFade = kn.gone ? kn.fade : 1, near = clamp((Math.cos(a) + .1) / .75), back = .86 - .33 * near * near * (3 - 2 * near); // chairs close to you are lower, so they hide nobody
-      if (!hid) items.push({ p: P_.chair!, m: mul(base, own ? chain(T(0, 0, -.09), S(1.04, .5, 1.08)) : S(1.05, back, 1.02)), fade: chairFade, cast: true, bump: .45 });
+      const a = kn.ang, x = Math.sin(a) * SEAT_R, z = Math.cos(a) * SEAT_R, base = chain(T(x, 0, z), RY(a + Math.PI)), own = kn === own1, hid = own && b > .75, melt = own && !hid ? 1 - clamp((b - .3) / .45) : 1, // your own knight melts away as you slip into its helm
+         chairFade = kn.gone ? kn.fade : 1, near = clamp((Math.cos(a) + .1) / .75), back = .86 - .33 * near * near * (3 - 2 * near); // chairs close to you are lower, so they hide nobody
+      if (!hid) items.push({ p: P_.chair!, m: mul(base, own ? chain(T(0, 0, -.09), S(1.04, .5, 1.08)) : S(1.05, back, 1.02)), fade: chairFade * melt, cast: true, bump: .45 });
       this.sprite([x, .05, z], 1.15, 1.15, 0, 0, [0, 0, 0], .62 * chairFade);
       let f: Mat = this.stand(kn);
       if (kn.place === 'gate') this.sprite([f[12]!, .06, f[14]!], .75, .75, 0, 0, [0, 0, 0], .5 * kn.fade);
       f = chain(f, RY(kn.yaw), RX(kn.lean), kn.place === 'seat' ? S(.94, 1, .97) : S(1));
       const col = kn.look.helm, breath = this.still ? 0 : Math.sin(t * 1.25 + kn.seed * 5) * .012, fade = kn.look.here || kn.place === 'gate' ? kn.fade : Math.min(kn.fade, 1);
-      items.push({ p: P_.body!, m: f, helm: col, arm: [kn.ar, kn.ary, kn.al, kn.aly], breath, fade, cast: true, bump: 1, rim: kn.evil, palms: kn.palms, arms: hid });
+      items.push({ p: P_.body!, m: f, helm: col, arm: [kn.ar, kn.ary, kn.al, kn.aly], breath, fade: fade * melt, cast: true, bump: 1, rim: kn.evil, palms: kn.palms, arms: hid });
       const h = chain(f, T(0, 1.62 + breath * .6, .05), RY(kn.hy), RX(kn.hp), RZ(kn.hr), S(1.12));
-      if (!hid) items.push({ p: P_[`helm-${col}`]!, m: h, helm: col, fade, cast: true, bump: .8, evil: kn.evil, rim: kn.evil });
+      if (!hid) items.push({ p: P_[`helm-${col}`]!, m: h, helm: col, fade: fade * melt, cast: true, bump: .8, evil: kn.evil, rim: kn.evil });
       if (kn.lantern > .03) {
         const gate = kn.place === 'gate', L = gate ? chain(f, T(.66 - 1.32 * (kn.lane % 2), .5, .3)) : chain(base, T(hid ? 1.0 : .74, 1.01 + (1 - kn.lantern) * .3, hid ? 1.5 : 1.06)), g = Math.min(kn.lantern, kn.fade) * flick;
         items.push({ p: P_.lantern!, m: mul(L, S(1.12)), fade: Math.min(kn.lantern, kn.fade), glow: g, cast: !gate });
@@ -349,7 +365,7 @@ export class Scene {
     const shade = this.stats.level < 2 && this.quality !== 'low';
     const box = (p: Program, a: Part) => gl.uniform4f(p.u.uBox!, a.lo[0], a.lo[1], a.lo[2], a.size), mesh = (a: Part) => { gl.bindVertexArray(a.vao); gl.drawElements(gl.TRIANGLES, a.n, gl.UNSIGNED_SHORT, 0); this.stats.tris += a.tris; this.stats.calls++; };
     const bend = (p: Program, it: Item) => { gl.uniform4f(p.u.uArm!, ...(it.arm ?? [0, 0, 0, 0])); gl.uniform1f(p.u.uBreath!, it.breath ?? 0); gl.uniform1f(p.u.uPalms!, it.palms ?? 0); };
-    if (shade && (this.stats.level === 0 || this.frameNo % 3 === 0)) {
+    if (shade && (this.stats.level === 0 ? !this.touch || this.frameNo % 2 === 0 : this.frameNo % 3 === 0)) {
       const p = this.prog.depth; gl.bindFramebuffer(gl.FRAMEBUFFER, this.shadowFbo); gl.viewport(0, 0, 1024, 1024); gl.clear(gl.DEPTH_BUFFER_BIT); gl.useProgram(p.p); gl.uniformMatrix4fv(p.u.uSun!, false, sun); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 2);
       for (const it of items) if (it.cast && (it.fade ?? 1) > .5) { gl.uniformMatrix4fv(p.u.uW!, false, it.m); box(p, it.p); bend(p, it); mesh(it.p); }
       gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -363,18 +379,26 @@ export class Scene {
       f3('uEye', eye); f3('uMoonDir', moon); f3('uMoon', q.moon); f3('uWarm', [warm, warm, warm]); f3('uFog', q.fog); if (u.uMood) gl.uniform4f(u.uMood, q.blood, q.dawn, t, seen); if (u.uTable) gl.uniform2f(u.uTable, 2.4 * wide, 1 + (wide - 1) * 1.5);
       if (u.uLamps) { gl.uniform1i(u.uLamps, nl); gl.uniform4fv(u.uLampAt!, lampAt); gl.uniform3fv(u.uLampCol!, lampCol.subarray(0, 18)); }
     };
-    const tx = this.tex;
-    use(this.prog.model, { uGrain: tx.grain, uShadow: tx.shadow });
-    { const p = this.prog.model, u = p.u; for (const it of items) {
-        if ((it.fade ?? 1) <= .01) continue;
-        const k = it.helm ? CLOAKS[it.helm] : null, eyes = k ? hex(k[2]).map((x, i) => mixN(x * 2.3, RED[i]! * 3.4, it.evil ?? 0)) : [0, 0, 0];
-        gl.uniformMatrix4fv(u.uW!, false, it.m); box(p, it.p); bend(p, it); gl.uniform3fv(u.uCloak!, k ? hex(k[0]) : [0, 0, 0]); gl.uniform3fv(u.uFur!, k && it.p === P_.body ? hex(k[1]) : [-1, 0, 0]); gl.uniform3fv(u.uEyes!, it.p === P_.body ? RED.map((x) => x * 2) : eyes);
-        gl.uniform1f(u.uFade!, it.fade ?? 1); gl.uniform1f(u.uGlow!, it.glow ?? 0); gl.uniform1f(u.uRim!, it.rim ?? 0); gl.uniform1f(u.uBump!, low ? 0 : (it.bump ?? .6)); gl.uniform1f(u.uOnlyArms!, it.arms ? 1 : 0); mesh(it.p); } }
+    const tx = this.tex, two = new Float32Array(8), twoCol = new Float32Array(6);
+    const solid = items.filter((it) => (it.fade ?? 1) >= 1 && !it.arms), misty = items.filter((it) => ((it.fade ?? 1) < 1 && (it.fade ?? 1) > .01) || it.arms);
+    for (const [p, list] of [[this.prog.model, solid], [this.prog.faded, misty]] as const) {
+      if (!list.length) continue;
+      const u = p.u; use(p, { uGrain: tx.grain, uShadow: tx.shadow });
+      for (const it of list) {
+        // only the two lamps that matter most to this one
+        const x = it.m[12]!, y = it.m[13]! + 1, z = it.m[14]!, near = lamps.slice(0, nl).map(([a, f, col]) => [col[0] / (1 + ((a[0] - x) ** 2 + (a[1] - y) ** 2 + (a[2] - z) ** 2) * f * 2.2), a, f, col] as const).sort((a, b) => b[0] - a[0]).slice(0, 2);
+        near.forEach(([, a, f, col], i) => { two.set([a[0], a[1], a[2], f], i * 4); twoCol.set(col, i * 3); }); gl.uniform1i(u.uLamps!, near.length); if (near.length) { gl.uniform4fv(u.uLampAt!, two); gl.uniform3fv(u.uLampCol!, twoCol); }
+        const k = it.helm ? CLOAKS[it.helm] : null, eyes = k ? hex(k[2]).map((c1, i) => mixN(c1 * 2.3, RED[i]! * 3.4, it.evil ?? 0)) : [0, 0, 0];
+        gl.uniformMatrix4fv(u.uW!, false, it.m); box(p, it.p); bend(p, it); gl.uniform3fv(u.uCloak!, k ? hex(k[0]) : [0, 0, 0]); gl.uniform3fv(u.uFur!, k && it.p === P_.body ? hex(k[1]) : [-1, 0, 0]); gl.uniform3fv(u.uEyes!, it.p === P_.body ? RED.map((c1) => c1 * 2) : eyes);
+        if (u.uFade) gl.uniform1f(u.uFade, it.fade ?? 1); if (u.uOnlyArms) gl.uniform1f(u.uOnlyArms, it.arms ? 1 : 0);
+        gl.uniform1f(u.uGlow!, it.glow ?? 0); gl.uniform1f(u.uRim!, it.rim ?? 0); gl.uniform1f(u.uBump!, low ? 0 : (it.bump ?? .6)); if (it.arms) gl.disable(gl.CULL_FACE); mesh(it.p); if (it.arms) gl.enable(gl.CULL_FACE);
+      }
+    }
     use(this.prog.ruins, { uMoonMap: tx.moon, uWarmMap: tx.warm, uFloor: tx.floor, uShadow: tx.shadow });
     { const p = this.prog.ruins, [fo, fs] = this.assets.head.floor; gl.uniform2f(p.u.uFloorMap!, fo + 3 / 104, 1 / fs); gl.uniform3fv(p.u.uPools!, [...this.assets.head.pools.flatMap(([x, z]) => [x, .55, z]), 0, 1.5, 0]); gl.uniform1f(p.u.uWide!, 1); box(p, P_.ruins!); mesh(P_.ruins!);
       const move = new Float32Array(26); this.assets.head.flames.slice(0, this.assets.head.onTable).forEach(([x, , z], i) => move.set([x * (wide - 1), z * (wide - 1)], (i + 1) * 2)); gl.uniform1f(p.u.uWide!, wide); gl.uniform2fv(p.u.uShift!, move); box(p, P_.table!); mesh(P_.table!); }
     gl.depthFunc(gl.LEQUAL); use(this.prog.sky, { uSky: tx.sky, uGrain: tx.grain });
-    { const u = this.prog.sky.u, k = t2 * asp; const mid = -P[9]!; gl.uniform3f(u.uRight!, right[0] * k, right[1] * k, right[2] * k); gl.uniform3f(u.uUp!, up[0] * t2, up[1] * t2, up[2] * t2); gl.uniform3f(u.uFwd!, fwd[0] - up[0] * t2 * mid, fwd[1] - up[1] * t2 * mid, fwd[2] - up[2] * t2 * mid); gl.bindVertexArray(this.empty); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+    { const u = this.prog.sky.u, k = t2 * asp; const mid = -P[9]!; gl.uniform3f(u.uRight!, right[0] * k, right[1] * k, right[2] * k); gl.uniform3f(u.uUp!, up[0] * t2, up[1] * t2, up[2] * t2); const side = P[8]! * k; gl.uniform3f(u.uFwd!, fwd[0] - up[0] * t2 * mid + right[0] * side, fwd[1] - up[1] * t2 * mid + right[1] * side, fwd[2] - up[2] * t2 * mid + right[2] * side); gl.bindVertexArray(this.empty); gl.drawArrays(gl.TRIANGLES, 0, 3); }
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.disable(gl.CULL_FACE);
     use(this.prog.sprite, { uGrain: tx.grain }); { const u = this.prog.sprite.u; gl.uniform3f(u.uRight!, ...right); gl.uniform3f(u.uUp!, ...up); }
     // shadows first, then mist from far to near, then light
@@ -385,18 +409,18 @@ export class Scene {
     if (this.onSpots) {
       const scr = (p: V3): [number, number, number] => { const w = VP[3]! * p[0] + VP[7]! * p[1] + VP[11]! * p[2] + VP[15]!, s = at(VP, p); return [(s[0] / w * .5 + .5) * W, (.5 - s[1] / w * .5) * H, w]; };
       let left = 0, rightN = 0;
-      this.onSpots(this.want.seats.map((s): Omit<Spot, 'nameX'> => {
+      this.onSpots(this.want.seats.map((s) => {
         const kn = this.knights.get(s.helm); if (!kn) return { x: 0, y: 0, nameY: 0, size: 0, shown: false, edge: 0 };
         const x = Math.sin(kn.ang) * SEAT_R, z = Math.cos(kn.ang) * SEAT_R, h = scr([x, 1.75, z]), size = (.95 * H) / (2 * t2 * h[2]), own = z > SEAT_R - .3, near = z > .2;
         const at_ = kn.place === 'seat' && !s.away;
         if (b > .5) {
           if (own1!.place === 'gate') return { shown: false, edge: 0, x: h[0], y: h[1], nameY: h[1], size };
-          const behind = h[2] < .5, side = behind ? Math.sign((x - eye[0]) * right[0] + (z - eye[2]) * right[2]) : h[0] < 24 ? -1 : h[0] > W - 24 ? 1 : 0;
-          if (side && at_ && kn !== own1) { const row = side < 0 ? left++ : rightN++; return { shown: true, edge: side, x: side < 0 ? 8 : W - 8, y: c.top + 34 + row * 34, nameY: c.top + 34 + row * 34, size: 60 }; }
+          const behind = h[2] < .5, side = behind ? Math.sign((x - eye[0]) * right[0] + (z - eye[2]) * right[2]) : h[0] < 24 ? -1 : h[0] > W - c.right - 24 ? 1 : 0;
+          if (side && at_ && kn !== own1) { const row = side < 0 ? left++ : rightN++; const y = c.top + (H - c.top - cb) * .5 + row * 34; return { shown: true, edge: side, x: side < 0 ? 8 : W - c.right - 8, y, nameY: y, size: 60 }; }
           return { shown: at_ && kn !== own1, edge: 0, x: h[0], y: h[1], nameY: Math.max(c.top + 14, scr([x, 2.32, z])[1]), size };
         }
         return { shown: at_ && h[0] > -20 && h[0] < W + 20, edge: 0, x: h[0], y: h[1], nameY: own ? scr([x, .62, z + .95])[1] : near ? scr([x, .62, z])[1] : scr([x, 2.36, z])[1], size };
-      }).map((p) => ({ ...p, nameX: p.edge ? p.x : clamp(p.x, 42, W - 42) })));
+      }));
     }
   }
 }

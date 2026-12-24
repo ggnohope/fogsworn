@@ -4,7 +4,7 @@ import HelmPicker from '../art/HelmPicker';
 import { Check, Crown, Emblem } from '../art/icons';
 import { roleName, t, type Key } from '../shared/i18n';
 import { changeSettings, pickHelm, savedHelm, send } from '../shared/net';
-import { useFreeSpace, useStage } from '../scene/Stage';
+import { seatRef, useFreeSpace, useStage } from '../scene/Stage';
 import { EVIL_ROLES, HELMS, type RoleId, type SettingsJ, type StateMsg } from '../shared/types';
 
 const OPTIONAL: RoleId[] = ['PERCIVAL', 'MORGANA', 'MORDRED', 'OBERON'];
@@ -44,7 +44,7 @@ export default function Lobby({ state }: { state: StateMsg }) {
         </div>
       </div>
 
-      {three && <div className="window" />}
+      {three && <><div className="window" /><div className="tags" aria-hidden="true">{room.seats.map((s, i) => <span key={s.helm} ref={seatRef(i)} className={`seat${i === you ? ' you' : ''}`} style={{ ['--cloak' as string]: CLOAK[s.helm] }}><span className="name">{i === room.host && <Crown size={14} />}{s.name}{(s.ready || s.bot) && i !== room.host && <Check size={14} />}</span></span>)}</div></>}
       <div className="rest" ref={rest}>
       <ol className="chairs">
         {room.seats.map((s, i) => (
@@ -97,7 +97,7 @@ function RoleSettings({ state, host }: { state: StateMsg; host: boolean }) {
   return (
     <fieldset className="panel">
       <legend>{t('lobby.roles')}</legend>
-      <label className="check"><input type="checkbox" checked={s.auto} disabled={!host} onChange={(e) => changeSettings({ ...s, auto: e.target.checked, extra: on })} /> {t('lobby.auto', { n: count })}</label>
+      <label className="check"><input type="checkbox" checked={s.auto} disabled={!host} onChange={(e) => changeSettings({ ...s, auto: e.target.checked, extra: on })} /> {t('lobby.auto', { n: Math.min(10, Math.max(5, count)) })}</label>
       <ul className="role-list">
         {(['MERLIN', 'ASSASSIN'] as RoleId[]).map((r) => <li key={r} className={EVIL_ROLES.includes(r) ? 'evil' : 'good'}><Emblem role={r} size={30} /><span>{roleName(r)}</span><small>{t('lobby.always')}</small></li>)}
         {OPTIONAL.map((r) => (

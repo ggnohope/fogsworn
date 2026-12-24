@@ -18,6 +18,7 @@ const vi = {
   flat: 'Tắt cảnh 3D',
   'pov.first': 'Góc nhìn thứ nhất: ngồi tại ghế, kéo để nhìn quanh',
   'pov.third': 'Góc nhìn thứ ba: thấy cả bàn',
+  'pov.tip': 'Bạn đang ngồi tại ghế. Kéo để nhìn quanh.',
   rules: 'Luật chơi',
   leave: 'Rời phòng',
 
@@ -260,6 +261,7 @@ const en: Record<Key, string> = {
   flat: 'Turn 3D off',
   'pov.first': 'First person: sit in your chair, drag to look around',
   'pov.third': 'Third person: see the whole table',
+  'pov.tip': 'You are in your chair. Drag to look around.',
   rules: 'Rules',
   leave: 'Leave room',
 

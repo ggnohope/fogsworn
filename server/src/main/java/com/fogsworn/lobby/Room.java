@@ -576,7 +576,7 @@ public final class Room {
         room.put("watchers", List.copyOf(watchers.values()));
         room.put("locked", locked);
         room.put("settings", settings.toJson());
-        room.put("suggested", settings.extraFor(seats.size()).stream().map(Role::name).toList());
+        room.put("suggested", settings.extraFor(Math.clamp(seats.size(), Rules.MIN_PLAYERS, Rules.MAX_PLAYERS)).stream().map(Role::name).toList());
         if (playing()) room.put("clock", Map.of("left", left, "total", total, "paused", paused, "waiting", !paused && waiting(System.currentTimeMillis())));
         if (seat >= 0 && playing()) room.put("pin", seats.get(seat).pin);
         Map<String, Object> m = new LinkedHashMap<>();

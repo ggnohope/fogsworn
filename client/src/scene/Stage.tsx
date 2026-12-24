@@ -32,15 +32,16 @@ const code = () => import('./scene');
 export function preloadStage(): void { if (status === 'loading') void code().then((m) => m.preload()).catch(() => {}); }
 
 // The interface tells the camera which part of the screen is free, and lends it the seat buttons to move.
-let free = { top: 0, bottom: 0 };
+let free = { top: 0, bottom: 0, right: 0 };
 const seatEls = new Map<number, HTMLElement>();
 export const seatRef = (i: number) => (el: HTMLElement | null) => { if (el) seatEls.set(i, el); else seatEls.delete(i); };
-/** Keeps the camera clear of what lies above `top`'s lower edge and below `bottom`'s upper edge. */
+/** Keeps the camera clear of what lies above `top`'s lower edge and below `bottom`'s upper edge, or beside it when it stands at the side. */
 export function useFreeSpace(top: RefObject<HTMLElement>, bottom: RefObject<HTMLElement>, scrolls = false): void {
   useLayoutEffect(() => {
     const measure = () => {
-      const t = top.current?.getBoundingClientRect().bottom ?? 0, b = bottom.current?.getBoundingClientRect().top ?? innerHeight, y = scrolls ? scrollY : 0;
-      free = { top: Math.max(0, t + y), bottom: Math.max(0, innerHeight - b - y) };
+      const t = top.current?.getBoundingClientRect().bottom ?? 0, box = bottom.current?.getBoundingClientRect(), y = scrolls ? scrollY : 0;
+      const beside = !!box && box.left > innerWidth * .3;
+      free = { top: Math.max(0, t + y), bottom: beside || !box ? 0 : Math.max(0, innerHeight - box.top - y), right: beside ? innerWidth - box!.left : 0 };
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -68,24 +69,36 @@ export default function Stage({ state }: { state: StateMsg }) {
         s.calm = matchMedia('(pointer: coarse)').matches;
         s.pov = pov;
         s.set(lookOf(latest.current));
-        s.insets(free.top, free.bottom);
+        s.insets(free.top, free.bottom, free.right);
         await s.start();
       } catch (e) { console.warn('3D is off:', e); if (live) tell('failed'); return; }
       if (!live) { s.stop(); return; }
       scene.current = s;
+      const sizes = new WeakMap<HTMLElement, [number, number]>(); // names are measured now and then, not every frame
+      let turn = 0;
       s.onSpots = (spots) => {
-        s!.insets(free.top, free.bottom);
-        spots.forEach((p, i) => {
+        s!.insets(free.top, free.bottom, free.right);
+        const again = turn++ % 20 === 0, edge = s!.width;
+        const names = spots.flatMap((p, i) => {
           const el = seatEls.get(i);
-          if (!el) return;
+          if (!el) return [];
+          const tag = el.querySelector<HTMLElement>('.name');
+          if (tag && (again || !sizes.has(el))) sizes.set(el, [tag.offsetWidth, tag.offsetHeight]);
+          const [w, h] = sizes.get(el) ?? [60, 24], half = w / 2 + 5;
+          return [{ el, p, w, h, x: p.edge ? p.x : Math.min(Math.max(p.x, half), edge - half), y: p.nameY }];
+        });
+        // two names never lie on top of each other: the lower one makes room
+        const put = names.filter((n) => n.p.shown && !n.p.edge).sort((a, b) => a.y - b.y);
+        put.forEach((n, i) => { for (const o of put.slice(0, i)) if (Math.abs(n.x - o.x) < (n.w + o.w) / 2 && n.y - o.y < (n.h + o.h) / 2 + 1) n.y = o.y + (n.h + o.h) / 2 + 1; });
+        for (const { el, p, x, y } of names) {
           el.style.transform = `translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px) translate(-50%,-50%)`;
           el.style.setProperty('--s', `${Math.round(p.size)}px`);
-          el.style.setProperty('--nx', `${(p.nameX - p.x).toFixed(1)}px`);
-          el.style.setProperty('--ny', `${(p.nameY - p.y).toFixed(1)}px`);
+          el.style.setProperty('--nx', `${(x - p.x).toFixed(1)}px`);
+          el.style.setProperty('--ny', `${(y - p.y).toFixed(1)}px`);
           el.classList.toggle('gone', !p.shown);
           el.classList.toggle('edge-l', p.edge < 0);
           el.classList.toggle('edge-r', p.edge > 0);
-        });
+        }
       };
       cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); s?.stop(); scene.current = null; again = setTimeout(() => live && void open(), 800); });
       cv.classList.add('ready');

@@ -52,7 +52,7 @@ legend, .chat h2 { font: 600 17px var(--title); }
 .home { margin: auto; width: 100%; max-width: 440px; text-align: center; }
 .home h1 { font-size: clamp(54px, 15vw, 84px); letter-spacing: -.02em; }
 .tagline { color: var(--mist); margin: 8px 0 22px; text-wrap: balance; }
-.home form { display: grid; gap: 14px; text-align: left; }
+.home .row button { white-space: nowrap; padding: 10px 16px; } .home form { display: grid; gap: 14px; text-align: left; }
 .home legend { font: 600 15px var(--body); margin-bottom: 6px; }
 .invited { font: 600 18px var(--title); color: var(--candle); }
 .or { text-align: center; color: var(--mist); font-size: 14px; }
@@ -169,7 +169,11 @@ fieldset > .check { justify-content: flex-start; }
 .three .icon[aria-pressed=true] { color: var(--candle); }
 .three .lobby, .three .end { gap: 0; padding-top: 0; } .three .lobby-head, .three .end-head { padding: 4px 0 6px; text-shadow: 0 0 14px #000, 0 1px 4px #000; } .three .lobby-head .hint, .three .end-head .tagline { color: var(--paper); } .lobby-head button { text-shadow: none; }
 .window { height: clamp(250px, 47dvh, 560px); pointer-events: none; }
-.three .rest { position: relative; padding: 18px 16px 24px; margin: 0 -16px -24px; border-radius: 16px 16px 0 0; background: rgba(9, 18, 26, .9); }
+.three .rest { position: relative; padding: 18px 16px 24px; margin: 0 -16px -24px; border-radius: 16px 16px 0 0; background: rgba(9, 18, 26, .95); z-index: 1; }
+.tags { font-weight: 600; position: fixed; inset: 0; z-index: 0; pointer-events: none; } .three .lobby-head, .three .end-head { position: relative; z-index: 1; }
+.three .tags .seat.evil .name { background: rgba(110, 22, 42, .9); color: #ffdbe1; } .three .tags .seat.good .name { background: rgba(16, 44, 60, .9); color: #d5eefa; } .three .tags .seat.evil .name, .three .tags .seat.good .name { text-shadow: none; flex-direction: column; gap: 0; text-align: center; line-height: 1.2; padding: 3px 9px; }
+.three .end::before, .three .lobby::before { content: ''; position: fixed; inset: 0 0 auto; height: 190px; background: linear-gradient(rgba(5, 9, 13, .82), transparent); z-index: -1; pointer-events: none; } .three .dawn h1 { color: #ffdf9e; } .three .dusk h1 { color: #ff9db0; }
+.three .rest .chair.empty { min-height: 118px; background: none; }
 .three .rest .chair { min-height: 0; background: #14222d; } .three .rest .panel { background: #14222d; }
 
 .three.playing main { touch-action: none; }
@@ -189,10 +193,10 @@ fieldset > .check { justify-content: flex-start; }
 .three .seat.can { pointer-events: auto; box-shadow: 0 0 0 2px rgba(227, 168, 87, .55); } .three .seat.can:hover { background: rgba(227, 168, 87, .16); } .three .seat.on-team.can { box-shadow: 0 0 0 3px var(--candle); } .three .phase-assassin .seat.can { box-shadow: 0 0 0 2px rgba(238, 124, 147, .6); }
 .three .helm-wrap { position: absolute; inset: 0; } .three .mark.vote { display: none; } .three .mark.lost { left: 50%; margin-left: -13px; bottom: 0; }
 .three .seat .name { position: absolute; left: calc(50% + var(--nx, 0px)); top: calc(50% + var(--ny, 0px)); translate: -50% -50%; max-width: 14em; width: max-content; white-space: nowrap; display: flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 5px; text-shadow: 0 0 5px #000, 0 1px 8px #000, 0 0 2px #000; }
-.three .seat .name svg { color: var(--candle); margin: 0; flex: none; } .three .seat.on-team .name { background: var(--candle); color: #22160a; text-shadow: none; } .three .seat.on-team .name svg { color: inherit; } .three .seat.aimed .name { background: var(--wine); color: var(--paper); text-shadow: none; text-decoration: none; }
+.three .seat .name svg { color: var(--candle); margin: 0; flex: none; } .three .seat.on-team .name { background: var(--candle); color: #22160a; text-shadow: none; } .three .seat.on-team .name svg { color: inherit; } .three .seat.evil .name { background: rgba(110, 22, 42, .88); color: #ffdbe1; text-decoration: none; text-shadow: none; } .three .seat.aimed .name { background: var(--wine); color: var(--paper); text-shadow: none; text-decoration: none; }
 .three .seat .name small { color: inherit; opacity: .75; text-shadow: inherit; white-space: nowrap; }
 .three .cast { display: grid; margin-left: -4px; } .three .seat .cast.ok svg { color: var(--good); } .three .seat .cast.bad svg { color: var(--evil); } .three .seat:has(.cast) .name { background: rgba(9, 18, 26, .88); text-shadow: none; } .three .seat.on-team:has(.cast) .name { color: var(--candle); box-shadow: 0 0 0 1.5px var(--candle); }
-.three .seat.edge-l, .three .seat.edge-r { box-shadow: none; background: none; pointer-events: none; } .three .seat.edge-l .name, .three .seat.edge-r .name { background: rgba(9, 18, 26, .86); padding: 5px 9px; text-shadow: none; } .three .seat.on-team.edge-l .name, .three .seat.on-team.edge-r .name { background: var(--candle); }
+.three .seat.edge-l, .three .seat.edge-r { box-shadow: none !important; background: none !important; pointer-events: none; } .three .seat.edge-l .name, .three .seat.edge-r .name { background: rgba(9, 18, 26, .86); padding: 5px 9px; text-shadow: none; } .three .seat.on-team.edge-l .name, .three .seat.on-team.edge-r .name { background: var(--candle); }
 .three .seat.edge-l .name::before { content: '‹'; } .three .seat.edge-r .name::after { content: '›'; } .three .seat.can.edge-l .name, .three .seat.can.edge-r .name { pointer-events: auto; } .three .seat.edge-l .name { translate: 0 -50%; } .three .seat.edge-r .name { translate: -100% -50%; } .three .seat.edge-l .name small, .three .seat.edge-r .name small { display: none; } .three .seat.edge-l .helm-wrap, .three .seat.edge-r .helm-wrap { display: none; }
 .three .gesture { bottom: 92%; padding: 3px 7px; }
 .three .foot { display: grid; gap: 6px; padding: 70px 14px 14px; background: linear-gradient(transparent, rgba(5, 10, 14, .9) 45%); }
@@ -206,4 +210,16 @@ fieldset > .check { justify-content: flex-start; }
   .three .seat { font-size: 13px; } .three .seat .name { padding: 1px 6px; } .three .seat .name small { display: none; } .three .foot { padding: 54px 12px calc(8px + env(safe-area-inset-bottom)); } .three .dock h2 { font-size: 19px; }
   .names { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 6px; margin-top: 10px; } .names button { padding: 6px 4px; font-size: 14px; background: #14222dd9; overflow: hidden; } .names button[aria-pressed=true] { background: var(--candle); border-color: var(--candle); color: #22160a !important; } .phase-assassin .names button[aria-pressed=true] { background: var(--wine); border-color: #b9415c; color: var(--paper) !important; }
 }
-@media (min-width: 900px) { .three .foot { padding-bottom: 20px; } .three .tools { position: fixed; left: 18px; right: 18px; bottom: 16px; width: auto; max-width: none; pointer-events: none; } .three .tools > * { pointer-events: auto; } .three .host-menu { position: fixed; left: 18px; bottom: 74px; width: 330px; margin: 0; } }
+@media (max-width: 899px) {
+  .three .rejects.danger { grid-area: 3 / 1 / auto / -1; justify-self: start; text-align: left; }
+  .three .phase-roles .dock { max-height: 80dvh; } .three .role-card { min-height: 0; padding: 10px; gap: 2px; }
+}
+@media (max-width: 400px) { .playing .wordmark { display: none; } .playing .topbar { justify-content: flex-end; padding-left: 4px; } .topbar button.icon { width: 41px; } .choice { min-height: 74px; } }
+/* a phone held sideways: the panel stands on the right, the table keeps the left */
+@media (max-height: 500px) and (orientation: landscape) {
+  .three .game { inset: 0; } .three .game::before { inset: 0 0 auto; height: 110px; }
+  .three .hud { padding: 48px 0 0 14px; width: 54%; } .three .hud .table-top { grid-template-columns: auto 1fr; grid-template-areas: 'swords clock' 'quest quest' 'rejects rejects'; column-gap: 18px; row-gap: 2px; } .three .hud .clock { justify-self: start; text-align: left; } .three .hud .clock i { transform-origin: left; } .three .rejects { justify-self: start; text-align: left; }
+  .three .game .foot { position: absolute; top: 0; right: 0; bottom: 0; width: 45%; padding: 54px 14px 8px 40px; align-content: end; background: linear-gradient(90deg, transparent, rgba(5, 10, 14, .9) 16%); grid-template-rows: minmax(0, 1fr) auto; }
+  .three .dock, .three .dock.mine, .three .phase-roles .dock { max-height: none; align-self: center; width: 100%; } .three .game .tools { position: static; width: 100%; pointer-events: auto; } .choice { min-height: 66px; } .card { min-height: 92px; } .card svg { height: 44px; } .three .role-card svg { width: 40px; height: 40px; } .three .host-menu { position: static; width: 100%; }
+}
+@media (min-width: 900px) and (min-height: 501px) { .three .foot { padding-bottom: 20px; } .three .tools { position: fixed; left: 18px; right: 18px; bottom: 16px; width: auto; max-width: none; pointer-events: none; } .three .tools > * { pointer-events: auto; } .three .host-menu { position: fixed; left: 18px; bottom: 74px; width: 330px; margin: 0; } }
