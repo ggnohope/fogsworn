@@ -5,7 +5,8 @@ import HelmPicker from '../art/HelmPicker';
 import { Check, Crown, Emblem } from '../art/icons';
 import { roleName, t, type Key } from '../shared/i18n';
 import { changeSettings, pickHelm, savedHelm, send } from '../shared/net';
-import { seatRef, useFreeSpace, useStage } from '../scene/Stage';
+import NoStage from '../scene/NoStage';
+import { seatRef, useFreeSpace } from '../scene/Stage';
 import { EVIL_ROLES, HELMS, type RoleId, type SettingsJ, type StateMsg } from '../shared/types';
 
 const OPTIONAL: RoleId[] = ['PERCIVAL', 'MORGANA', 'MORDRED', 'OBERON'];
@@ -22,7 +23,7 @@ export default function Lobby({ state }: { state: StateMsg }) {
   const me = you >= 0 ? room.seats[you] : undefined;
   const host = you >= 0 && you === room.host;
   const [copied, setCopied] = useState(false);
-  const stage = useStage(), three = stage === 'on' || stage === 'loading', head = useRef<HTMLDivElement>(null), rest = useRef<HTMLDivElement>(null);
+  const head = useRef<HTMLDivElement>(null), rest = useRef<HTMLDivElement>(null);
   useFreeSpace(head, rest, true);
   const link = `${location.origin}/?room=${room.code}`;
   const waiting = room.seats.filter((s, i) => i !== room.host && !s.ready);
@@ -45,8 +46,10 @@ export default function Lobby({ state }: { state: StateMsg }) {
         </div>
       </div>
 
-      {three && <><div className="window" /><div className="tags" aria-hidden="true">{room.seats.map((s, i) => <span key={s.helm} ref={seatRef(i)} className={`seat${i === you ? ' you' : ''}`} style={{ ['--cloak' as string]: CLOAK[s.helm] }}><span className="name">{i === room.host && <Crown size={14} />}{s.name}{(s.ready || s.bot) && i !== room.host && <Check size={14} />}</span></span>)}</div></>}
+      <div className="window" />
+      <div className="tags" aria-hidden="true">{room.seats.map((s, i) => <span key={s.helm} ref={seatRef(i)} className={`seat${i === you ? ' you' : ''}`} style={{ ['--cloak' as string]: CLOAK[s.helm] }}><span className="name">{i === room.host && <Crown size={14} />}{s.name}{(s.ready || s.bot) && i !== room.host && <Check size={14} />}</span></span>)}</div>
       <div className="rest" ref={rest}>
+      <NoStage />
       <ol className="chairs">
         {room.seats.map((s, i) => (
           <li key={s.helm} className={`chair${s.online ? '' : ' off'}`} style={{ ['--cloak' as string]: CLOAK[s.helm] }}>

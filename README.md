@@ -58,7 +58,7 @@ Rooms are saved as `data/rooms/CODE.jsonl` and replayed after a restart. `DATA_D
 - **Speed:** the light on the castle is worked out in advance and stored in two textures (moon and candles), so
   a frame only has to shade the knights. On slow devices the scene lowers its resolution, then drops the moving
   shadows. `localStorage['fs.q'] = 'low'` or `'high'` fixes the level.
-- **No WebGL2?** The game falls back to a flat table with the same controls. The **3D** button does so by hand.
+- **No WebGL2?** There is no second table to maintain. The seats become a plain list of names with the same marks and buttons, a card says why, and **Try again** reloads the page into the same seat. The same list stands in while the scene loads, and a scene that is lost in the middle of a game comes back by itself; after three losses in a minute it gives up.
 
 The files in `client/public/scene/` are generated, not drawn by hand. To change the castle or the knights, edit
 the scripts in `tools/scene/` and run `tools/scene/build.sh` (needs Node 22, gcc, Python with numpy and Pillow;

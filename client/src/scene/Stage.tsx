@@ -3,22 +3,16 @@ import { useStore } from '../shared/net';
 import { EVIL_ROLES, type GameJ, type StateMsg } from '../shared/types';
 import type { Look, Mood, Pov, Scene, SwordLook, View } from './scene';
 
-/** 3D is on unless the player turned it off or the device can't do it. */
-type Status = 'off' | 'loading' | 'on' | 'failed';
-const KEY = 'fs.3d';
-let status: Status = 'loading';
-try { if (localStorage.getItem(KEY) === '0') status = 'off'; } catch { /* storage unavailable */ }
-if (status === 'loading' && !can()) status = 'failed';
+/** Until the picture is there, and when this device can't draw it, the seats are a plain list of names: see `.room:not(.lit)`. */
+type Status = 'loading' | 'on' | 'failed';
+let status: Status = can() ? 'loading' : 'failed';
+/** A graphics driver that keeps dropping the picture: three times in a minute is enough. */
+const LOST_MS = 60_000, LOST_MAX = 3;
 const listeners = new Set<() => void>();
 const tell = (s: Status) => { status = s; listeners.forEach((l) => l()); };
 function can(): boolean { try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; } }
 
 export const useStage = () => useSyncExternalStore((cb) => { listeners.add(cb); return () => listeners.delete(cb); }, () => status);
-export function toggleStage(): void {
-  const on = status === 'off' || status === 'failed';
-  try { localStorage.setItem(KEY, on ? '1' : '0'); } catch { /* ignore */ }
-  tell(on ? (can() ? 'loading' : 'failed') : 'off');
-}
 /** Third person sees the whole table; first person sits in your chair. Remembered on this device. */
 const POV_KEY = 'fs.pov';
 let pov: Pov = 'third';
@@ -34,6 +28,8 @@ export function preloadStage(): void { if (status === 'loading') void code().the
 // The interface tells the camera which part of the screen is free, and lends it the seat buttons to move.
 let free = { top: 0, bottom: 0, right: 0 };
 const seatEls = new Map<number, HTMLElement>();
+/** The scene no longer holds the seats: back to where the page puts them. */
+const letGo = () => { for (const el of seatEls.values()) { el.style.transform = ''; el.classList.remove('gone', 'edge-l', 'edge-r'); } };
 export const seatRef = (i: number) => (el: HTMLElement | null) => { if (el) seatEls.set(i, el); else seatEls.delete(i); };
 /** Keeps the camera clear of what lies above `top`'s lower edge and below `bottom`'s upper edge, or beside it when it stands at the side. `extra` is one more box like `bottom`. */
 export function useFreeSpace(top: RefObject<HTMLElement>, bottom: RefObject<HTMLElement>, scrolls = false, extra?: RefObject<HTMLElement>): void {
@@ -94,14 +90,6 @@ function placeBubbles(at: (seat: number) => Anchor | undefined, width: number, t
   }
   for (const el of bubbleEls.values()) el.classList.toggle('placed', put.some((p) => p.el === el));
 }
-/** The flat table does not move: once is enough. */
-export function placeFlatBubbles(): void {
-  placeBubbles((seat) => {
-    const r = seatEls.get(seat)?.querySelector('.helm-wrap')?.getBoundingClientRect();
-    return r && { x: r.left + r.width / 2, y: r.top, shown: r.bottom > 0 && r.top < innerHeight, edge: 0, tag: 0, row: 0 };
-  }, document.documentElement.clientWidth, 0);
-}
-
 export default function Stage({ state }: { state: StateMsg }) {
   const box = useRef<HTMLDivElement>(null), scene = useRef<Scene | null>(null), seen = useRef(0);
   const { emotes } = useStore(), view = usePov();
@@ -110,6 +98,8 @@ export default function Stage({ state }: { state: StateMsg }) {
 
   useEffect(() => {
     let live = true, again: ReturnType<typeof setTimeout>, s: Scene | null = null;
+    const lost: number[] = [];
+    const drop = (next: Status) => { s?.stop(); scene.current = null; letGo(); tell(next); };
     const open = async () => {
       const cv = document.createElement('canvas');
       box.current!.replaceChildren(cv);
@@ -122,7 +112,7 @@ export default function Stage({ state }: { state: StateMsg }) {
         s.set(lookOf(latest.current));
         s.insets(free.top, free.bottom, free.right);
         await s.start();
-      } catch (e) { console.warn('3D is off:', e); if (live) tell('failed'); return; }
+      } catch (e) { console.warn('The 3D table can\'t be drawn:', e); if (live) drop('failed'); return; }
       if (!live) { s.stop(); return; }
       scene.current = s;
       const sizes = new WeakMap<HTMLElement, [number, number]>(); // names are measured now and then, not every frame
@@ -159,14 +149,22 @@ export default function Stage({ state }: { state: StateMsg }) {
           return n && { x: n.p.x, y: Math.min(n.p.y - n.p.size * .5, n.y - n.h / 2) - (n.el.querySelector('.gesture') ? 34 : 0), shown: n.p.shown, edge: n.p.edge, tag: n.p.edge ? n.el.querySelector<HTMLElement>('.name')?.offsetWidth ?? n.w : n.w, row: n.y };
         }, edge, free.top);
       };
-      cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); s?.stop(); scene.current = null; again = setTimeout(() => live && void open(), 800); });
+      cv.addEventListener('webglcontextlost', (e) => {
+        e.preventDefault();
+        if (!live) return;
+        const now = performance.now();
+        lost.push(now);
+        const over = lost.filter((t) => now - t < LOST_MS).length >= LOST_MAX;
+        drop(over ? 'failed' : 'loading');
+        if (!over) again = setTimeout(() => live && void open(), 800);
+      });
       cv.classList.add('ready');
       tell('on');
     };
     void open();
     const size = () => scene.current?.resize();
     addEventListener('resize', size);
-    return () => { live = false; clearTimeout(again); removeEventListener('resize', size); s?.stop(); scene.current = null; };
+    return () => { live = false; clearTimeout(again); removeEventListener('resize', size); drop(status === 'failed' ? 'failed' : 'loading'); };
   }, []);
 
   useEffect(() => { scene.current?.set(lookOf(state)); }, [state]);

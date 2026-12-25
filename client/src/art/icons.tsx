@@ -15,7 +15,6 @@ type P = { size?: number; label?: string };
 export const SealYes = (p: P) => <Icon {...p}><circle cx="12" cy="12" r="9" /><path d="M8 12.5l3 3 5-6" /></Icon>;
 export const SealNo = (p: P) => <Icon {...p}><path d="M13 3a9 9 0 0 1 8 9c0 2-.6 3.800-1.700 5.300M16 20a9 9 0 0 1-12.700-6M3 10a9 9 0 0 1 5-6M13 3l-2 5 3 3-3 4 2 5" /></Icon>;
 export const Candle = (p: P) => <Icon {...p}><path d="M9 12h6v9H9zM12 9c-2-2-1.500-4 0-6 1.500 2 2 4 0 6zM6 21h12" /></Icon>;
-export const Lantern = (p: P) => <Icon {...p}><path d="M8 8h8l1.500 11h-11zM9 8a3 3 0 0 1 6 0M12 12v3M6 21h12" /></Icon>;
 export const Lock = (p: P) => <Icon {...p}><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></Icon>;
 export const Check = (p: P) => <Icon {...p}><path d="M5 13l4 4L19 7" /></Icon>;
 export const Book = (p: P) => <Icon {...p}><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11M9 8h6" /></Icon>;

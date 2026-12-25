@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import HelmArt, { CLOAK } from '../art/Helm';
-import { Bolt, Book, Candle, Check, Crown, EmoteIcon, Lantern, SealNo, SealYes, Sword } from '../art/icons';
+import { CLOAK } from '../art/Helm';
+import { Bolt, Book, Candle, Check, Crown, EmoteIcon, SealNo, SealYes, Sword } from '../art/icons';
 import { t } from '../shared/i18n';
 import { act, emote, send, useStore } from '../shared/net';
 import { play } from '../shared/sound';
 import type { Emote, GameJ, RoomJ, StateMsg } from '../shared/types';
-import { seatRef, useFreeSpace, useStage } from '../scene/Stage';
+import NoStage from '../scene/NoStage';
+import { seatRef, useFreeSpace } from '../scene/Stage';
 import Bubbles from '../chat/Bubbles';
 import GameChat, { ChatButton, useChatOpen } from '../chat/GameChat';
 import ActionPanel from './ActionPanel';
@@ -34,7 +35,6 @@ export default function GameScreen({ state, game }: { state: StateMsg; game: Gam
   const [pointing, setPointing] = useState(false);
   const [hostMenu, setHostMenu] = useState(false);
   const turn = myTurn(game, you) && !room.clock?.paused;
-  const stage = useStage(), three = stage === 'on' || stage === 'loading';
   const hud = useRef<HTMLDivElement>(null), foot = useRef<HTMLDivElement>(null);
   const talk = useRef<HTMLElement>(null);
   const [chatting, setChatting] = useChatOpen();
@@ -61,12 +61,10 @@ export default function GameScreen({ state, game }: { state: StateMsg; game: Gam
 
   return (
     <section className={`game phase-${game.phase.toLowerCase()}${chatting ? ' chatting' : ''}`}>
-      <div className="hud" ref={hud}>{three && <TableTop game={game} room={room} />}</div>
+      <div className="hud" ref={hud}><TableTop game={game} room={room} /></div>
+      <NoStage />
       <div className="ring">
-        {!three && <TableTop game={game} room={room} />}
         {room.seats.map((s, i) => {
-          // Your own seat is always nearest to you.
-          const turnBy = (i - Math.max(you, 0) + room.seats.length) / room.seats.length;
           const e = emotes.find((x) => x.seat === i);
           const vote = game.phase === 'VOTE_RESULT' ? game.proposals.at(-1)! : null;
           const isEvil = game.phase === 'ASSASSIN' && game.evil!.includes(i);
@@ -80,29 +78,23 @@ export default function GameScreen({ state, game }: { state: StateMsg; game: Gam
               aria-pressed={picking ? game.team.includes(i) : striking ? game.target === i : undefined}
               aria-label={`${s.name}${marks ? `: ${marks}` : ''}`}
               className={['seat', team.includes(i) && 'on-team', game.leader === i && 'leader', i === you && 'you', !s.online && 'off', isEvil && 'evil', game.target === i && 'aimed', can && 'can'].filter(Boolean).join(' ')}
-              style={{ ['--cloak' as string]: CLOAK[s.helm], ['--x' as string]: Math.sin(-turnBy * 2 * Math.PI).toFixed(4), ['--y' as string]: Math.cos(turnBy * 2 * Math.PI).toFixed(4) }}>
+              style={{ ['--cloak' as string]: CLOAK[s.helm] }}>
               <span className="helm-wrap">
-                <HelmArt helm={s.helm} size={60} dim={!s.online} />
-                {game.leader === i && <span className="mark lead"><Candle size={18} /></span>}
-                {team.includes(i) && <span className="mark team"><Lantern size={18} /></span>}
-                {!s.online && <span className="mark lost"><Bolt size={16} /></span>}
-                {vote && <span className={`mark vote ${vote.votes![i] ? 'ok' : 'bad'}`}>{vote.votes![i] ? <SealYes size={24} /> : <SealNo size={24} />}</span>}
-                {(game.phase === 'VOTE' || game.phase === 'ROLES') && game.done!.includes(i) && <span className="mark done"><Check size={16} /></span>}
+                {!s.online && <span className="cut-off"><Bolt size={16} /></span>}
                 {e && <span className="gesture" key={e.id}><EmoteIcon e={e.e} size={26} />{e.at >= 0 && <b style={{ color: CLOAK[room.seats[e.at]!.helm] }}>{room.seats[e.at]!.name}</b>}</span>}
               </span>
-              <span className="name">{three && vote && <span className={`cast ${vote.votes![i] ? 'ok' : 'bad'}`}>{vote.votes![i] ? <SealYes size={18} /> : <SealNo size={18} />}</span>}{three ? game.leader === i && <Candle size={15} /> : room.host === i && <Crown size={13} />}{s.name}{three && (s.auto || s.away || s.bot) && <small>{t(s.auto ? 'seat.auto' : s.bot ? 'lobby.bot' : 'seat.away')}</small>}{three && (game.phase === 'VOTE' || game.phase === 'ROLES') && game.done!.includes(i) && <Check size={14} />}</span>
-              {!three && (s.auto || s.away || s.bot) && <small>{t(s.auto ? 'seat.auto' : s.bot ? 'lobby.bot' : 'seat.away')}</small>}
+              <span className="name">{vote && <span className={`cast ${vote.votes![i] ? 'ok' : 'bad'}`}>{vote.votes![i] ? <SealYes size={18} /> : <SealNo size={18} />}</span>}{game.leader === i && <Candle size={15} />}{s.name}{(s.auto || s.away || s.bot) && <small>{t(s.auto ? 'seat.auto' : s.bot ? 'lobby.bot' : 'seat.away')}</small>}{(game.phase === 'VOTE' || game.phase === 'ROLES') && game.done!.includes(i) && <Check size={14} />}</span>
             </button>
           );
         })}
       </div>
 
-      <Bubbles flat={!three} />
+      <Bubbles />
 
       <div className="foot" ref={foot}>
       <div className={`dock${turn ? ' mine' : ''}`}>
         <ActionPanel key={game.step} state={state} game={game} />
-        {three && (picking || striking || pointing) && (
+        {(picking || striking || pointing) && (
           <div className="names" role="group">{room.seats.map((s, i) => (striking && game.evil!.includes(i)) || (pointing && i === you) ? null
             : <button key={i} aria-pressed={striking ? game.target === i : !pointing && game.team.includes(i)} style={{ color: CLOAK[s.helm] }} onClick={() => tap(i)}>{s.name}</button>)}</div>
         )}

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import HelmPicker from '../art/HelmPicker';
 import { t } from '../shared/i18n';
 import { createRoom, hasToken, joinRoom, roomFromUrl, savedHelm, savedName } from '../shared/net';
+import { useStage } from '../scene/Stage';
 import { HELMS, type Helm } from '../shared/types';
 
 export default function Home({ connected }: { connected: boolean }) {
@@ -12,6 +13,7 @@ export default function Home({ connected }: { connected: boolean }) {
   // Waking the server takes about a minute; after two, something else is in the way.
   const [late, setLate] = useState(false);
   useEffect(() => { setLate(false); if (connected) return; const timer = setTimeout(() => setLate(true), 120_000); return () => clearTimeout(timer); }, [connected]);
+  const stage = useStage();
   const ready = connected && name.trim().length > 0;
   // Coming back to a seat needs no form: the page is already sitting down.
   if (invited && hasToken(invited)) return <p className="center-note">{t(late ? 'offlineLong' : 'offline')}</p>;
@@ -43,6 +45,7 @@ export default function Home({ connected }: { connected: boolean }) {
           </>
         )}
         {!connected && <p className="hint" role="status">{late ? t('offlineLong') : `${t('offline')} ${t('offlineHint')}`}</p>}
+        {stage === 'failed' && <p className="hint">{t('no3d.home')}</p>}
       </form>
     </section>
   );
