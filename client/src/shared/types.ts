@@ -42,6 +42,8 @@ export interface RoomJ {
   seats: SeatJ[];
   watchers: string[];
   locked: boolean;
+  /** Is the chat open while a game is running? The host decides. */
+  chatOn: boolean;
   settings: SettingsJ;
   suggested: RoleId[];
   clock?: ClockJ;
@@ -97,14 +99,16 @@ export interface GameJ {
   me?: MeJ;
 }
 
-export interface ChatJ { id: number; name: string; helm: Helm; text: string }
+/** One line of talk. `part`: 0 the lobby, 1 to 5 that quest, 6 the strike, 7 after the game. */
+export interface ChatJ { id: number; name: string; helm: Helm; text: string; game: number; part: number }
+/** The newest line of a seat, floating over its helm for a few seconds. */
+export interface BubbleJ { id: number; seat: number; name: string; helm: Helm; text: string }
 
 export interface StateMsg {
   t: 'state';
   /** Your seat, or -1 when watching. */
   you: number;
   room: RoomJ;
-  chat: ChatJ[];
   game: GameJ | null;
 }
 

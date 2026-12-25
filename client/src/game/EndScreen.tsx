@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import HelmArt, { CLOAK } from '../art/Helm';
 import { Emblem } from '../art/icons';
-import { Chat } from '../lobby/Lobby';
+import Chat from '../chat/Chat';
 import { roleName, t } from '../shared/i18n';
 import { send } from '../shared/net';
 import { seatRef, useFreeSpace, useStage } from '../scene/Stage';
@@ -38,7 +38,7 @@ export default function EndScreen({ state, game }: { state: StateMsg; game: Game
       <div className="actions">
         {you === room.host ? <button className="primary" onClick={() => send({ t: 'restart' })}>{t('over.again')}</button> : <p className="hint">{t('over.wait')}</p>}
       </div>
-      <div className="columns"><div className="panel"><History game={game} seats={room.seats} /></div><Chat state={state} canTalk={you >= 0} /></div>
+      <div className="columns"><div className="panel"><History game={game} seats={room.seats} /></div><Chat room={room} canTalk={you >= 0} /></div>
       </div>
     </section>
   );

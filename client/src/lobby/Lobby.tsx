@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import Chat from '../chat/Chat';
 import HelmArt, { CLOAK } from '../art/Helm';
 import HelmPicker from '../art/HelmPicker';
 import { Check, Crown, Emblem } from '../art/icons';
@@ -82,7 +83,7 @@ export default function Lobby({ state }: { state: StateMsg }) {
         {me && <fieldset className="panel"><legend>{t('lobby.yourHelm')}</legend><HelmPicker value={me.helm} taken={taken} onPick={pickHelm} /></fieldset>}
         <RoleSettings state={state} host={host} />
         <ClockSettings s={room.settings} host={host} />
-        <Chat state={state} canTalk={!!me} />
+        <Chat room={room} canTalk={!!me} host={host} lobby />
       </div>
       </div>
     </section>
@@ -131,23 +132,5 @@ function ClockSettings({ s, host }: { s: SettingsJ; host: boolean }) {
         </label>
       )}
     </fieldset>
-  );
-}
-
-export function Chat({ state, canTalk }: { state: StateMsg; canTalk: boolean }) {
-  const [text, setText] = useState('');
-  const list = useRef<HTMLUListElement>(null);
-  useEffect(() => { list.current?.scrollTo(0, list.current.scrollHeight); }, [state.chat.length]);
-  return (
-    <section className="panel chat" aria-label={t('lobby.chat')}>
-      <h2>{t('lobby.chat')}</h2>
-      <ul ref={list}>{state.chat.map((c) => <li key={c.id}><b style={{ color: CLOAK[c.helm] }}>{c.name}</b> {c.text}</li>)}</ul>
-      {canTalk && (
-        <form className="row" onSubmit={(e) => { e.preventDefault(); if (text.trim()) send({ t: 'chat', text }); setText(''); }}>
-          <input aria-label={t('lobby.say')} placeholder={t('lobby.say')} maxLength={240} value={text} onChange={(e) => setText(e.target.value)} />
-          <button disabled={!text.trim()}>{t('lobby.send')}</button>
-        </form>
-      )}
-    </section>
   );
 }

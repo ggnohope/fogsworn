@@ -6,6 +6,8 @@ import { act, emote, send, useStore } from '../shared/net';
 import { play } from '../shared/sound';
 import type { Emote, GameJ, RoomJ, StateMsg } from '../shared/types';
 import { seatRef, useFreeSpace, useStage } from '../scene/Stage';
+import Bubbles from '../chat/Bubbles';
+import GameChat, { ChatButton, useChatOpen } from '../chat/GameChat';
 import ActionPanel from './ActionPanel';
 import EndScreen from './EndScreen';
 import Notebook from './Notebook';
@@ -34,7 +36,9 @@ export default function GameScreen({ state, game }: { state: StateMsg; game: Gam
   const turn = myTurn(game, you) && !room.clock?.paused;
   const stage = useStage(), three = stage === 'on' || stage === 'loading';
   const hud = useRef<HTMLDivElement>(null), foot = useRef<HTMLDivElement>(null);
-  useFreeSpace(hud, foot);
+  const talk = useRef<HTMLElement>(null);
+  const [chatting, setChatting] = useChatOpen();
+  useFreeSpace(hud, foot, false, talk);
 
   useCues(game, turn);
   useEffect(() => {
@@ -56,7 +60,7 @@ export default function GameScreen({ state, game }: { state: StateMsg; game: Gam
   };
 
   return (
-    <section className={`game phase-${game.phase.toLowerCase()}`}>
+    <section className={`game phase-${game.phase.toLowerCase()}${chatting ? ' chatting' : ''}`}>
       <div className="hud" ref={hud}>{three && <TableTop game={game} room={room} />}</div>
       <div className="ring">
         {!three && <TableTop game={game} room={room} />}
@@ -72,7 +76,7 @@ export default function GameScreen({ state, game }: { state: StateMsg; game: Gam
             isEvil && t('evil'), vote && (vote.missed![i] ? t('vote.missed') : t(vote.votes![i] ? 'vote.yes' : 'vote.no')),
           ].filter(Boolean).join(', ');
           return (
-            <button key={s.helm} ref={three ? seatRef(i) : undefined} type="button" disabled={!can} onClick={() => tap(i)}
+            <button key={s.helm} ref={seatRef(i)} type="button" disabled={!can} onClick={() => tap(i)}
               aria-pressed={picking ? game.team.includes(i) : striking ? game.target === i : undefined}
               aria-label={`${s.name}${marks ? `: ${marks}` : ''}`}
               className={['seat', team.includes(i) && 'on-team', game.leader === i && 'leader', i === you && 'you', !s.online && 'off', isEvil && 'evil', game.target === i && 'aimed', can && 'can'].filter(Boolean).join(' ')}
@@ -93,6 +97,8 @@ export default function GameScreen({ state, game }: { state: StateMsg; game: Gam
         })}
       </div>
 
+      <Bubbles flat={!three} />
+
       <div className="foot" ref={foot}>
       <div className={`dock${turn ? ' mine' : ''}`}>
         <ActionPanel key={game.step} state={state} game={game} />
@@ -105,6 +111,7 @@ export default function GameScreen({ state, game }: { state: StateMsg; game: Gam
       <div className="tools">
         <button className="tool" onClick={() => setBook(true)}><Book /> <span>{t('notebook')}</span></button>
         {you === room.host && <button className="tool" aria-expanded={hostMenu} onClick={() => setHostMenu(!hostMenu)}><Crown /> <span>{t('host')}</span></button>}
+        <ChatButton open={chatting} onOpen={() => setChatting(true)} />
         {you >= 0 && (
           <div className="emotes" role="group" aria-label={pointing ? t('emote.pick') : undefined}>
             {pointing ? <button className="tool" onClick={() => setPointing(false)}>{t('emote.pick')} ×</button>
@@ -114,6 +121,7 @@ export default function GameScreen({ state, game }: { state: StateMsg; game: Gam
       </div>
       {hostMenu && you === room.host && <HostMenu room={room} you={you} />}
       </div>
+      {chatting && <GameChat box={talk} room={room} canTalk={you >= 0} turn={turn ? game.phase : null} onClose={() => setChatting(false)} />}
       {book && <Notebook game={game} seats={room.seats} onClose={() => setBook(false)} />}
     </section>
   );
@@ -171,6 +179,7 @@ function HostMenu({ room, you }: { room: RoomJ; you: number }) {
       <div className="row wrap">
         <button onClick={() => send({ t: 'pause', on: !room.clock?.paused })}>{t(room.clock?.paused ? 'host.resume' : 'host.pause')}</button>
         <button onClick={() => send({ t: 'extend' })} disabled={(room.clock?.left ?? -1) < 0}>{t('host.extend')}</button>
+        <button onClick={() => send({ t: 'chatOn', on: !room.chatOn })}>{t(room.chatOn ? 'host.chatOff' : 'host.chatOn')}</button>
         <button className="danger" onClick={() => (sure ? send({ t: 'end' }) : setSure(true))}>{t(sure ? 'host.endSure' : 'host.end')}</button>
       </div>
       {gone.map(({ s, i }) => <button key={i} onClick={() => send({ t: 'hold', seat: i })}>{t('host.hold', { name: s.name })}</button>)}

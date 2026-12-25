@@ -35,20 +35,71 @@ export function preloadStage(): void { if (status === 'loading') void code().the
 let free = { top: 0, bottom: 0, right: 0 };
 const seatEls = new Map<number, HTMLElement>();
 export const seatRef = (i: number) => (el: HTMLElement | null) => { if (el) seatEls.set(i, el); else seatEls.delete(i); };
-/** Keeps the camera clear of what lies above `top`'s lower edge and below `bottom`'s upper edge, or beside it when it stands at the side. */
-export function useFreeSpace(top: RefObject<HTMLElement>, bottom: RefObject<HTMLElement>, scrolls = false): void {
+/** Keeps the camera clear of what lies above `top`'s lower edge and below `bottom`'s upper edge, or beside it when it stands at the side. `extra` is one more box like `bottom`. */
+export function useFreeSpace(top: RefObject<HTMLElement>, bottom: RefObject<HTMLElement>, scrolls = false, extra?: RefObject<HTMLElement>): void {
   useLayoutEffect(() => {
     const measure = () => {
       const t = top.current?.getBoundingClientRect().bottom ?? 0, box = bottom.current?.getBoundingClientRect(), y = scrolls ? scrollY : 0;
-      const beside = !!box && box.left > innerWidth * .3;
-      free = { top: Math.max(0, t + y), bottom: beside || !box ? 0 : Math.max(0, innerHeight - box.top - y), right: beside ? innerWidth - box!.left : 0 };
+      free = { top: Math.max(0, t + y), bottom: 0, right: 0 };
+      for (const b of [box, extra?.current?.getBoundingClientRect()]) {
+        if (!b) continue;
+        if (b.left > innerWidth * .3) free.right = Math.max(free.right, innerWidth - b.left);
+        else free.bottom = Math.max(free.bottom, innerHeight - b.top - y);
+      }
     };
     measure();
     const ro = new ResizeObserver(measure);
-    for (const r of [top, bottom]) if (r.current) ro.observe(r.current);
+    for (const r of [top, bottom, extra]) if (r?.current) ro.observe(r.current);
     addEventListener('resize', measure);
-    return () => { ro.disconnect(); removeEventListener('resize', measure); };
+    window.visualViewport?.addEventListener('resize', measure); // a phone's keyboard moves the chat
+    return () => { ro.disconnect(); removeEventListener('resize', measure); window.visualViewport?.removeEventListener('resize', measure); };
   });
+}
+
+// Lines just said float over the helms. They live in a layer of their own, so they can stay on the screen when a seat is not.
+const bubbleEls = new Map<number, HTMLElement>();
+export const bubbleRef = (seat: number) => (el: HTMLElement | null) => { if (el) bubbleEls.set(seat, el); else bubbleEls.delete(seat); };
+interface Anchor { x: number; /** The top of the head or of the name, whichever is higher. */ y: number; shown: boolean; edge: number; tag: number; row: number }
+/**
+ * Puts every bubble above its helm, beside the name of a seat off the screen, or under the score when the seat is not in
+ * sight at all. Bubbles never lie on each other: a newer one goes above an older one, or takes its place when there is no room.
+ */
+function placeBubbles(at: (seat: number) => Anchor | undefined, width: number, top: number): void {
+  const put: { el: HTMLElement; x: number; y: number; w: number; h: number }[] = [];
+  const sides = [...bubbleEls.keys()].map(at).filter((a) => a?.shown && a.edge);
+  let adrift = top + 10;
+  for (const [seat, el] of bubbleEls) {
+    const a = at(seat), kind = !a || !a.shown ? 'adrift' : a.edge ? 'beside' : 'above';
+    if (el.dataset.kind !== kind) el.dataset.kind = kind;
+    // somebody across the table is talking on the same line: half the screen each
+    const shared = kind === 'beside' && sides.some((o) => o!.edge !== a!.edge && Math.abs(o!.row - a!.row) < 20);
+    const most = shared ? `${Math.max(60, width / 2 - a!.tag - 20)}px` : '';
+    if (el.style.maxWidth !== most) el.style.maxWidth = most;
+    const w = el.offsetWidth, h = el.offsetHeight;
+    let x = 10 + w / 2, y = adrift + h / 2;
+    if (kind === 'adrift') adrift += h + 6;
+    else if (kind === 'beside') { x = a!.edge < 0 ? a!.tag + 14 + w / 2 : width - a!.tag - 14 - w / 2; y = a!.row; }
+    else {
+      x = Math.min(Math.max(a!.x, w / 2 + 8), width - w / 2 - 8);
+      y = a!.y - h / 2 - 9;
+      const meets = (o: { x: number; y: number; w: number; h: number }) => Math.abs(o.x - x) < (o.w + w) / 2 + 4 && Math.abs(o.y - y) < (o.h + h) / 2 + 4;
+      const own = Math.max(y, top + h / 2 + 4);
+      for (const o of [...put].sort((p, q) => q.y - p.y)) if (meets(o)) y = o.y - (o.h + h) / 2 - 6;
+      if (y < top + h / 2 + 4) y = own;
+      for (let i = put.length - 1; i >= 0; i--) if (meets(put[i]!)) put.splice(i, 1);
+      el.style.setProperty('--tail', `${Math.min(Math.max(a!.x - x, 16 - w / 2), w / 2 - 16).toFixed(1)}px`);
+    }
+    put.push({ el, x, y, w, h });
+    el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%)`;
+  }
+  for (const el of bubbleEls.values()) el.classList.toggle('placed', put.some((p) => p.el === el));
+}
+/** The flat table does not move: once is enough. */
+export function placeFlatBubbles(): void {
+  placeBubbles((seat) => {
+    const r = seatEls.get(seat)?.querySelector('.helm-wrap')?.getBoundingClientRect();
+    return r && { x: r.left + r.width / 2, y: r.top, shown: r.bottom > 0 && r.top < innerHeight, edge: 0, tag: 0, row: 0 };
+  }, document.documentElement.clientWidth, 0);
 }
 
 export default function Stage({ state }: { state: StateMsg }) {
@@ -78,6 +129,10 @@ export default function Stage({ state }: { state: StateMsg }) {
       let turn = 0;
       s.onSpots = (spots) => {
         s!.insets(free.top, free.bottom, free.right);
+        // the names waiting at the edge stay clear of the panel below
+        const last = Math.max(0, ...spots.map((p) => (p.shown && p.edge ? p.y : 0))), first = Math.min(...spots.map((p) => (p.shown && p.edge ? p.y : last)));
+        const lift = Math.min(Math.max(0, last + 22 - (innerHeight - free.bottom)), Math.max(0, first - free.top - 20));
+        if (lift > 0) for (const p of spots) if (p.edge) { p.y -= lift; p.nameY -= lift; }
         const again = turn++ % 20 === 0, edge = s!.width;
         const names = spots.flatMap((p, i) => {
           const el = seatEls.get(i);
@@ -85,7 +140,7 @@ export default function Stage({ state }: { state: StateMsg }) {
           const tag = el.querySelector<HTMLElement>('.name');
           if (tag && (again || !sizes.has(el))) sizes.set(el, [tag.offsetWidth, tag.offsetHeight]);
           const [w, h] = sizes.get(el) ?? [60, 24], half = w / 2 + 5;
-          return [{ el, p, w, h, x: p.edge ? p.x : Math.min(Math.max(p.x, half), edge - half), y: p.nameY }];
+          return [{ i, el, p, w, h, x: p.edge ? p.x : Math.min(Math.max(p.x, half), edge - half), y: p.nameY }];
         });
         // two names never lie on top of each other: the lower one makes room
         const put = names.filter((n) => n.p.shown && !n.p.edge).sort((a, b) => a.y - b.y);
@@ -99,6 +154,10 @@ export default function Stage({ state }: { state: StateMsg }) {
           el.classList.toggle('edge-l', p.edge < 0);
           el.classList.toggle('edge-r', p.edge > 0);
         }
+        if (bubbleEls.size) placeBubbles((seat) => {
+          const n = names.find((o) => o.i === seat);
+          return n && { x: n.p.x, y: Math.min(n.p.y - n.p.size * .5, n.y - n.h / 2) - (n.el.querySelector('.gesture') ? 34 : 0), shown: n.p.shown, edge: n.p.edge, tag: n.p.edge ? n.el.querySelector<HTMLElement>('.name')?.offsetWidth ?? n.w : n.w, row: n.y };
+        }, edge, free.top);
       };
       cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); s?.stop(); scene.current = null; again = setTimeout(() => live && void open(), 800); });
       cv.classList.add('ready');

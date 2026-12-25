@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { Emote, EmoteJ, Helm, SettingsJ, StateMsg } from './types';
+import type { BubbleJ, ChatJ, Emote, EmoteJ, Helm, SettingsJ, StateMsg } from './types';
 
 interface Store {
   connected: boolean;
@@ -10,12 +10,18 @@ interface Store {
   at: number;
   /** Gestures still showing on the table. */
   emotes: EmoteJ[];
+  /** The talk at this table, oldest first, and the last line this player has seen. */
+  chat: ChatJ[];
+  read: number;
+  bubbles: BubbleJ[];
+  /** Why the last line was not sent; its text is back in the draft. */
+  chatNote: { code: string; id: number } | null;
   /** The seat was opened in another tab or on another device: this page stopped reconnecting. */
   replaced: boolean;
 }
 
 const TOKENS_KEY = 'fs.tokens';
-let store: Store = { connected: false, state: null, error: null, at: 0, emotes: [], replaced: false };
+let store: Store = { connected: false, state: null, error: null, at: 0, emotes: [], chat: [], read: 0, bubbles: [], chatNote: null, replaced: false };
 const listeners = new Set<() => void>();
 let ws: WebSocket | null = null;
 let retry = 0;
@@ -104,7 +110,12 @@ export function connect() {
     const msg = JSON.parse(ev.data);
     if (msg.t === 'joined') {
       if (msg.token) saveToken(msg.code, msg.token);
+      if (msg.code !== talkOf) { talkOf = msg.code; waiting = []; draft = ''; heard = false; set({ chat: [], read: 0, bubbles: [], chatNote: null }); }
       setUrlRoom(msg.code);
+    } else if (msg.t === 'chat') {
+      hear(msg);
+    } else if (msg.t === 'chatlog') {
+      catchUp(msg.chat);
     } else if (msg.t === 'state') {
       set({ state: msg, at: Date.now() });
     } else if (msg.t === 'emote') {
@@ -130,6 +141,11 @@ export function connect() {
         return;
       }
       if (msg.code === 'no_room' && code && !store.state) saveToken(code, null);
+      if (msg.code === 'chat_fast' || msg.code === 'chat_off') {
+        giveBack(waiting.splice(0, 1));
+        set({ chatNote: { code: msg.code, id: ++errorSeq } });
+        return;
+      }
       set({ error: { code: msg.code, id: ++errorSeq } });
     }
   };
@@ -217,6 +233,61 @@ export function send(msg: Record<string, unknown>) {
 
 export function act(a: Record<string, unknown>) {
   send({ t: 'act', a });
+}
+
+// ---------------------------------------------------------------- the talk
+
+/** What is being typed. It outlives the panel, so closing it or a new phase never loses a word. */
+let draft = '';
+export const getDraft = () => draft;
+export const setDraft = (text: string) => { draft = text; };
+/** The room the talk belongs to, and the lines sent but not heard back yet, in order. */
+let talkOf = '';
+let waiting: string[] = [];
+/** Has this page seen this room's talk before? */
+let heard = false;
+const KEPT = 200;
+
+/** Sends a line. False when the link is down: then the text stays where it is. */
+export function say(text: string): boolean {
+  const line = text.trim();
+  if (!line || !ws || ws.readyState !== WebSocket.OPEN) return false;
+  waiting.push(line);
+  if (store.chatNote) set({ chatNote: null });
+  send({ t: 'chat', text: line });
+  return true;
+}
+
+function giveBack(lines: string[]) {
+  if (lines.length) draft = [...lines, draft].filter(Boolean).join(' ').slice(0, 240);
+}
+
+function hear({ seat, ...line }: ChatJ & { seat: number }) {
+  if (seat === store.state?.you) waiting.shift();
+  const { id, name, helm, text } = line;
+  if (id <= (store.chat.at(-1)?.id ?? 0)) return;
+  set({
+    chat: [...store.chat, { id, name, helm, text, game: line.game, part: line.part }].slice(-KEPT),
+    bubbles: [...store.bubbles.filter((b) => b.seat !== seat), { id, seat, name, helm, text }],
+  });
+  setTimeout(() => set({ bubbles: store.bubbles.filter((b) => b.id !== id) }), 4000 + Math.min(1500, Math.max(0, text.length - 40) * 15));
+}
+
+/** The whole talk, on sitting down or after a lost link. A fresh page has read it all; a returning one sees what it missed. */
+function catchUp(chat: ChatJ[]) {
+  const newest = chat.at(-1)?.id ?? 0;
+  const before = store.chat.at(-1)?.id ?? 0;
+  const lost = waiting.filter((line) => !chat.some((c) => c.id > before && c.text === line));
+  waiting = [];
+  giveBack(lost);
+  const again = heard;
+  heard = true;
+  set({ chat, read: again ? Math.min(store.read, newest) : newest, chatNote: lost.length ? { code: 'chat_lost', id: ++errorSeq } : null });
+}
+
+export function markRead() {
+  const newest = store.chat.at(-1)?.id ?? 0;
+  if (newest !== store.read) set({ read: newest });
 }
 
 function showEmote(msg: Omit<EmoteJ, 'id'>) {

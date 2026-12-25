@@ -32,6 +32,11 @@ public final class Room {
     static final long VOTE_RESULT_MS = 8_000, QUEST_RESULT_MS = 12_000;
     static final int MAX_WRONG_PINS = 5;
     private static final long EMOTE_GAP_MS = 3_000;
+    /** Everyone sees the same table talk: this many lines are kept, and one player may add this many in this time. */
+    static final int CHAT_KEPT = 200, CHAT_LENGTH = 240, CHAT_BURST = 5;
+    private static final long CHAT_BURST_MS = 10_000;
+    /** Where in the evening a line was said: 0 the lobby, 1 to 5 that quest, then the strike and the end screen. */
+    static final int PART_STRIKE = 6, PART_END = 7;
 
     static final class Seat {
         String name, helm;
@@ -45,6 +50,7 @@ public final class Room {
         /** Turns in a row this player let the clock answer for them. */
         int missed;
         long lastEmote;
+        final Deque<Long> said = new ArrayDeque<>();
 
         Seat(String name, String helm, String token, String pin, boolean bot) {
             this.name = name;
@@ -68,7 +74,9 @@ public final class Room {
     private Game game;
     private String hostToken;
     private boolean locked;
-    private int chatSeq;
+    /** The host can close the chat for the length of the games; it is always open in the lobby and at the end. */
+    private boolean chatOn = true;
+    private int chatSeq, games;
     volatile long lastActive = System.currentTimeMillis();
 
     // Not stored: clocks and pauses.
@@ -144,6 +152,7 @@ public final class Room {
             case "settings" -> settings = Settings.fromJson((Map<String, Object>) e.get("settings"));
             case "start" -> {
                 game = new Game(settings, seats.size(), ((Number) e.get("seed")).longValue());
+                games++;
                 for (Seat s : seats) { s.auto = false; s.missed = 0; s.ready = false; }
                 wrongPins = 0;
                 paused = false;
@@ -159,11 +168,18 @@ public final class Room {
                 paused = false;
             }
             case "chat" -> {
-                chat.add(Map.of("id", ++chatSeq, "name", str(e, "name"), "helm", str(e, "helm"), "text", str(e, "text")));
-                if (chat.size() > 80) chat.remove(0);
+                chat.add(Map.of("id", ++chatSeq, "name", str(e, "name"), "helm", str(e, "helm"), "text", str(e, "text"), "game", games, "part", part()));
+                if (chat.size() > CHAT_KEPT) chat.removeFirst();
             }
+            case "chatOn" -> chatOn = Boolean.TRUE.equals(e.get("on"));
             default -> throw new IllegalStateException("Unknown event " + e.get("e"));
         }
+    }
+
+    private int part() {
+        if (game == null) return 0;
+        if (game.over()) return PART_END;
+        return game.phase == Phase.ASSASSIN ? PART_STRIKE : game.quest + 1;
     }
 
     private static String str(Map<String, Object> e, String k) { return (String) e.get(k); }
@@ -189,6 +205,7 @@ public final class Room {
         }
         watchers.put(conn, cleanName(name));
         conn.send(Json.write(Map.of("t", "joined", "code", code)));
+        sendChatLog(conn);
         broadcast();
     }
 
@@ -217,6 +234,7 @@ public final class Room {
         seat.missed = 0;
         if (seat.auto) commit(event("auto", "token", seat.token, "on", false));
         conn.send(Json.write(Map.of("t", "joined", "code", code, "token", seat.token)));
+        sendChatLog(conn);
         broadcast();
     }
 
@@ -311,12 +329,7 @@ public final class Room {
                 if (nameTaken(n, s)) { error(conn, "name_taken"); return; }
                 commit(event("rename", "token", s.token, "name", n));
             }
-            case "chat" -> {
-                String text = String.valueOf(msg.get("text")).replaceAll("\\p{Cntrl}", " ").strip();
-                if (text.isEmpty()) return;
-                if (playing()) { error(conn, "chat_closed"); return; }
-                commit(event("chat", "name", s.name, "helm", s.helm, "text", text.length() > 240 ? text.substring(0, 240) : text));
-            }
+            case "chat" -> { say(s, idx, msg); return; }
             case "emote" -> { emote(s, idx, msg); return; }
             // ---- the host, in the lobby
             case "settings" -> {
@@ -364,6 +377,10 @@ public final class Room {
                 if (t == null || t.bot) { error(conn, "bad_param"); return; }
                 commit(event("host", "token", t.token));
             }
+            case "chatOn" -> {
+                if (!host) { error(conn, "host_only"); return; }
+                commit(event("chatOn", "on", Boolean.TRUE.equals(msg.get("on"))));
+            }
             case "pause" -> {
                 if (!host || !playing()) { error(conn, "host_only"); return; }
                 paused = Boolean.TRUE.equals(msg.get("on"));
@@ -403,6 +420,30 @@ public final class Room {
     }
 
     private static int num(Map<String, Object> m, String k, int def) { return m.get(k) instanceof Number n ? n.intValue() : def; }
+
+    /**
+     * A line of table talk goes out on its own, like a gesture: the table did not change, so nobody needs a new
+     * state and the clock is left alone.
+     */
+    private void say(Seat s, int idx, Map<String, Object> msg) {
+        // Control characters and the marks that turn text around have no place in a single line.
+        String text = msg.get("text") instanceof String raw ? raw.replaceAll("[\\p{Cntrl}\\u2028\\u2029\\u202A-\\u202E\\u2066-\\u2069]", " ").strip() : "";
+        if (text.isEmpty()) return;
+        if (playing() && !chatOn) { error(s.conn, "chat_off"); return; }
+        long now = System.currentTimeMillis();
+        while (!s.said.isEmpty() && now - s.said.getFirst() >= CHAT_BURST_MS) s.said.removeFirst();
+        if (s.said.size() >= CHAT_BURST) { error(s.conn, "chat_fast"); return; }
+        s.said.addLast(now);
+        if (text.length() > CHAT_LENGTH) text = text.substring(0, Character.isHighSurrogate(text.charAt(CHAT_LENGTH - 1)) ? CHAT_LENGTH - 1 : CHAT_LENGTH);
+        commit(event("chat", "name", s.name, "helm", s.helm, "text", text));
+        Map<String, Object> line = new LinkedHashMap<>(chat.getLast());
+        line.put("t", "chat");
+        line.put("seat", idx);
+        everyone(Json.write(line));
+    }
+
+    /** The talk so far, once, when somebody sits down, comes back or starts watching. */
+    private void sendChatLog(Connection conn) { conn.send(Json.write(Map.of("t", "chatlog", "chat", chat))); }
 
     /** Gestures pass through and are not kept. */
     private void emote(Seat s, int idx, Map<String, Object> msg) {
@@ -575,6 +616,7 @@ public final class Room {
         room.put("seats", list);
         room.put("watchers", List.copyOf(watchers.values()));
         room.put("locked", locked);
+        room.put("chatOn", chatOn);
         room.put("settings", settings.toJson());
         room.put("suggested", settings.extraFor(Math.clamp(seats.size(), Rules.MIN_PLAYERS, Rules.MAX_PLAYERS)).stream().map(Role::name).toList());
         if (playing()) room.put("clock", Map.of("left", left, "total", total, "paused", paused, "waiting", !paused && waiting(System.currentTimeMillis())));
@@ -583,7 +625,7 @@ public final class Room {
         m.put("t", "state");
         m.put("you", seat);
         m.put("room", room);
-        m.put("chat", chat);
+        m.put("chat", List.of()); // for pages opened before the talk had its own messages: they would stop without it
         m.put("game", game == null ? null : GameView.view(game, seat));
         return m;
     }

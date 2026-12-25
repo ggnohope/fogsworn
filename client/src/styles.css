@@ -82,7 +82,24 @@ legend, .chat h2 { font: 600 17px var(--title); }
 fieldset > .check { justify-content: flex-start; }
 .slider { display: grid; grid-template-columns: 6.5em 1fr 4.2em; gap: 10px; align-items: center; font-size: 15px; }
 .slider output { font-size: 13px; color: var(--mist); text-align: right; font-variant-numeric: tabular-nums; }
-.chat ul { height: 170px; overflow-y: auto; margin: 8px 0; font-size: 15px; } .chat li { overflow-wrap: anywhere; }
+.chat > .check { justify-content: space-between; }
+.conversation { display: flex; flex-direction: column; gap: 8px; min-height: 0; } .conversation .row button { flex: none; }
+.lines { position: relative; min-height: 0; } .lines ul { height: 190px; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; font-size: 15px; line-height: 1.45; padding: 2px 0; }
+.lines li { overflow-wrap: anywhere; padding: 2px 0; } .lines li b { font-weight: 600; }
+.lines .part { display: flex; align-items: center; gap: 10px; margin: 8px 0 4px; font-size: 13px; color: var(--mist); } .lines .part::before, .lines .part::after { content: ''; flex: 1; border-top: 1px solid #2c4150; }
+.newer { position: absolute; left: 50%; bottom: 6px; translate: -50% 0; min-height: 32px; padding: 4px 14px; font-size: 13px; border-radius: 16px; background: var(--candle); border-color: var(--candle); color: #22160a; } .newer:hover { background: #f0bb70 !important; }
+
+/* the chat during the game: beside the table on a computer, a sheet on a phone */
+.talk { position: fixed; z-index: 3; right: 16px; bottom: 16px; width: 324px; height: min(460px, calc(100dvh - 140px)); display: flex; flex-direction: column; gap: 8px; padding: 6px 14px 14px; background: rgba(13, 24, 33, .95); border: 1px solid #2c4150; border-radius: 12px; pointer-events: auto; text-align: left; }
+.talk header { display: flex; justify-content: space-between; align-items: center; } .talk h2 { font-size: 18px; } .talk header button { margin-right: -12px; }
+.talk .conversation { flex: 1; } .talk .lines { flex: 1; } .talk .lines ul { height: 100%; }
+.nudge { display: flex; align-items: center; justify-content: center; min-height: 40px; width: 100%; padding: 6px 12px; font-weight: 600; font-size: 15px; text-align: center; border-radius: 6px; background: var(--candle); border-color: var(--candle); color: #22160a; flex: none; } button.nudge:hover:not(:disabled) { background: #f0bb70; }
+.chat-button { position: relative; } .chatting .chat-button { display: none; } .count { position: absolute; right: -7px; top: -8px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: var(--candle); color: #22160a; font: 600 13px/22px var(--body); text-align: center; }
+.bubbles { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.bubble { position: absolute; left: 0; top: 0; width: max-content; max-width: 240px; padding: 6px 11px; border-radius: 10px; background: var(--paper); color: #17242e; font-size: 14px; font-weight: 600; line-height: 1.35; opacity: 0; } .bubble.placed { opacity: 1; transition: opacity .2s; }
+.bubble span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; } .bubble b { filter: brightness(.5) saturate(1.3); }
+.bubble[data-kind=above]::after { content: ''; position: absolute; left: calc(50% + var(--tail, 0px)); top: 100%; margin-left: -6px; border: 6px solid transparent; border-top-color: var(--paper); border-bottom: 0; }
+.bubble[data-kind=beside] span { -webkit-line-clamp: 1; } .bubble[data-kind=beside] { padding: 4px 9px; } .bubble[data-kind=beside] b { display: none; }
 
 /* the table */
 .game { flex: 1; display: grid; gap: 12px; align-content: start; }
@@ -129,7 +146,7 @@ fieldset > .check { justify-content: flex-start; }
 .role-do { color: var(--paper); font-size: 15px; line-height: 1.45; } .face-down { font-weight: 600; background: var(--deep); padding: 8px 14px; border-radius: 6px; }
 .seen { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: center; margin-top: 6px; } .seen small { width: 100%; color: var(--mist); } .who { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
 
-.tools { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; }
+.tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .tool { padding: 8px 12px; font-size: 14px; } .emotes { display: flex; margin-left: auto; }
 .host-menu { display: grid; gap: 8px; justify-items: start; }
 
@@ -183,7 +200,7 @@ fieldset > .check { justify-content: flex-start; }
 .three .hud { padding: 0 18px; text-shadow: 0 0 8px #000, 0 1px 3px #000; }
 .three .hud .table-top { position: static; translate: none; display: grid; grid-template-columns: 1fr auto 1fr; grid-template-areas: 'quest swords clock' 'rejects swords clock'; column-gap: 20px; row-gap: 0; justify-items: start; align-items: center; padding: 0; text-align: left; max-width: 1240px; margin: 0 auto; width: 100%; }
 .three .hud .swords { grid-area: swords; gap: 14px; } .three .hud .sword { width: 17px; height: 34px; } .three .hud .blade { font-size: 13px; line-height: 1.2; color: var(--paper); }
-.three .quest-now { grid-area: quest; align-self: end; } .three .quest-now small { display: inline; margin-left: 8px; } .three .rejects { grid-area: rejects; align-self: start; color: #c4d2d6; } .three .rejects.danger { color: var(--evil); }
+.three .quest-now { grid-area: quest; align-self: end; } .three .quest-now small { display: inline; margin-left: 8px; } .three .rejects { grid-area: rejects; align-self: start; color: #c4d2d6; white-space: nowrap; } .three .rejects.danger { color: var(--evil); }
 .three .hud .clock { grid-area: clock; justify-self: end; text-align: right; } .three .hud .clock i { transform-origin: right; }
 .three .hud, .three .foot { position: relative; z-index: 1; }
 .three .ring { position: fixed; inset: 0; z-index: 0; display: block; min-height: 0; height: auto; max-height: none; } .three .ring::before { display: none; }
@@ -220,6 +237,24 @@ fieldset > .check { justify-content: flex-start; }
   .three .game { inset: 0; } .three .game::before { inset: 0 0 auto; height: 110px; }
   .three .hud { padding: 48px 0 0 14px; width: 54%; } .three .hud .table-top { grid-template-columns: auto 1fr; grid-template-areas: 'swords clock' 'quest quest' 'rejects rejects'; column-gap: 18px; row-gap: 2px; } .three .hud .clock { justify-self: start; text-align: left; } .three .hud .clock i { transform-origin: left; } .three .rejects { justify-self: start; text-align: left; }
   .three .game .foot { position: absolute; top: 0; right: 0; bottom: 0; width: 45%; padding: 54px 14px 8px 40px; align-content: end; background: linear-gradient(90deg, transparent, rgba(5, 10, 14, .9) 16%); grid-template-rows: minmax(0, 1fr) auto; }
-  .three .dock, .three .dock.mine, .three .phase-roles .dock { max-height: none; align-self: center; width: 100%; } .three .game .tools { position: static; width: 100%; pointer-events: auto; } .choice { min-height: 66px; } .card { min-height: 92px; } .card svg { height: 44px; } .three .role-card svg { width: 40px; height: 40px; } .three .host-menu { position: static; width: 100%; }
+  .three .dock, .three .dock.mine, .three .phase-roles .dock { max-height: 100%; align-self: center; width: 100%; } .three .game .tools { position: static; width: 100%; pointer-events: auto; row-gap: 0; } .three .tools button { min-height: 38px; } .names { grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); margin-top: 6px; } .names button { min-height: 38px; } .three .dock h2 { font-size: 17px; } .choice { min-height: 66px; } .card { min-height: 92px; } .card svg { height: 44px; } .three .role-card svg { width: 40px; height: 40px; } .three .host-menu { position: static; width: 100%; }
 }
 @media (min-width: 900px) and (min-height: 501px) { .three .foot { padding-bottom: 20px; } .three .tools { position: fixed; left: 18px; right: 18px; bottom: 16px; width: auto; max-width: none; pointer-events: none; } .three .tools > * { pointer-events: auto; } .three .host-menu { position: fixed; left: 18px; bottom: 74px; width: 330px; margin: 0; } }
+/* room for the chat */
+.three .bubbles { z-index: 0; }
+@media (min-width: 900px) and (min-height: 501px) {
+  .chat-button { order: 1; }
+  .three .chatting .foot { padding-right: 352px; } .three .chatting .tools { right: 354px; }
+  .app:not(.three):has(.chatting) main { max-width: none; padding-right: 356px; }
+}
+@media (min-width: 900px) and (max-width: 1359px) { .chat-button > span { display: none; } }
+@media (min-width: 900px) and (max-width: 1199px) and (min-height: 501px) { .three .foot { padding-bottom: 72px; } }
+@media (min-width: 900px) and (max-width: 1559px) and (min-height: 501px) { .three .chatting .foot { padding-bottom: 72px; } }
+@media (max-width: 899px), (max-height: 500px) {
+  .talk { left: 0; right: 0; width: auto; bottom: var(--keyboard, 0px); height: min(50dvh, calc(var(--seen, 100dvh) - 150px)); min-height: 190px; background: #0e1a24; border-width: 1px 0 0; border-radius: 16px 16px 0 0; padding: 4px 14px calc(12px + env(safe-area-inset-bottom)); animation: sheet .22s ease-out; }
+  .bubble { max-width: min(190px, 52vw); font-size: 13px; padding: 5px 9px; } .bubble[data-kind=beside] { max-width: min(220px, 56vw); }
+  .app:has(.talk) .toast { bottom: auto; top: 128px; }
+}
+@media (max-width: 899px) and (orientation: portrait) { .three .chat-button { position: absolute; right: 12px; top: 2px; width: 46px; height: 46px; padding: 0; border-radius: 50%; background: rgba(20, 34, 45, .94); } }
+@media (max-height: 500px) and (orientation: landscape) { .talk { left: auto; top: 0; width: 45%; height: auto; min-height: 0; border-width: 0 0 0 1px; border-radius: 0; padding-top: 50px; } }
+@keyframes sheet { from { transform: translateY(40%); opacity: 0; } }

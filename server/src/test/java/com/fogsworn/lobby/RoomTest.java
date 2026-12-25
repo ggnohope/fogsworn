@@ -289,10 +289,96 @@ class RoomTest {
         assertEquals(2, back.you());
     }
 
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> log(Fake f) { return (List<Map<String, Object>>) f.last("chatlog").get("chat"); }
+
     @Test
-    void chatIsClosedDuringTheGame() {
+    void everyoneHearsALineSaidDuringTheGameAndNothingElseIsSent() {
         start(5);
-        send(players.get(1), "t", "chat", "text", "hello");
-        assertEquals("chat_closed", players.get(1).error());
+        Fake watcher = join("Guest");
+        int states = players.get(3).got.size();
+        long step = room.game().step;
+        send(players.get(1), "t", "chat", "text", " tôi nghi  P3 \n");
+        for (Fake f : players) {
+            assertEquals("tôi nghi  P3", f.last("chat").get("text"));
+            assertEquals(1, ((Number) f.last("chat").get("seat")).intValue());
+            assertEquals(1, ((Number) f.last("chat").get("part")).intValue());
+        }
+        assertNotNull(watcher.last("chat"));
+        assertEquals(states + 1, players.get(3).got.size(), "one short message, no new state");
+        assertEquals(step, room.game().step);
+    }
+
+    @Test
+    void theHostClosesAndOpensTheChatAtAnyTime() {
+        join("Host");
+        send(players.getFirst(), "t", "chatOn", "on", false);
+        assertEquals(false, players.getFirst().room().get("chatOn"));
+        send(players.getFirst(), "t", "chat", "text", "the lobby is always open");
+        assertNotNull(players.getFirst().last("chat"));
+        for (int i = 1; i < 5; i++) { join("P" + i); send(players.get(i), "t", "ready", "on", true); }
+        send(players.getFirst(), "t", "start");
+        send(players.get(2), "t", "chat", "text", "hello");
+        assertEquals("chat_off", players.get(2).error());
+        assertNull(players.get(2).last("chat"));
+        send(players.get(2), "t", "chatOn", "on", true);
+        assertEquals("host_only", players.get(2).error());
+        send(players.getFirst(), "t", "chatOn", "on", true);
+        send(players.get(2), "t", "chat", "text", "hello");
+        assertEquals("hello", players.get(4).last("chat").get("text"));
+    }
+
+    @Test
+    void watchersOnlyRead() {
+        start(5);
+        Fake watcher = join("Guest");
+        send(watcher, "t", "chat", "text", "Merlin is P2!");
+        assertNull(players.getFirst().last("chat"));
+        assertNull(watcher.last("chat"));
+        send(watcher, "t", "chatOn", "on", false);
+        assertEquals(true, players.getFirst().room().get("chatOn"));
+    }
+
+    @Test
+    void talkingTooFastIsHeldBackForThatPlayerOnly() {
+        start(5);
+        for (int i = 0; i < Room.CHAT_BURST; i++) send(players.get(1), "t", "chat", "text", "line " + i);
+        assertNull(players.get(1).error());
+        send(players.get(1), "t", "chat", "text", "one too many");
+        assertEquals("chat_fast", players.get(1).error());
+        assertEquals("line " + (Room.CHAT_BURST - 1), players.get(3).last("chat").get("text"));
+        send(players.get(2), "t", "chat", "text", "my turn");
+        assertEquals("my turn", players.get(3).last("chat").get("text"));
+    }
+
+    @Test
+    void comingBackShowsWhatWasSaid() {
+        start(5);
+        send(players.get(1), "t", "chat", "text", "before");
+        Fake old = players.get(2);
+        room.disconnect(old);
+        send(players.get(1), "t", "chat", "text", "while you were away");
+        Fake back = new Fake();
+        room.join(back, null, null, old.token());
+        assertEquals(List.of("before", "while you were away"), log(back).stream().map(c -> c.get("text")).toList());
+        // The same after the server restarted, and for somebody who only watches.
+        Room again = Room.load("TESTS", store.rooms.get("TESTS"), Store.NONE);
+        Fake guest = new Fake();
+        again.join(guest, "Guest", null, null);
+        assertEquals(log(back), log(guest));
+    }
+
+    @Test
+    void linesAreCutToLengthAndOldOnesFallAway() {
+        for (int i = 0; i < 10; i++) join("P" + i);
+        send(players.getFirst(), "t", "chat", "text", "x".repeat(239) + "\uD83D\uDE00!");
+        assertEquals("x".repeat(239), players.getFirst().last("chat").get("text"), "never half an emoji");
+        List<Map<String, Object>> events = new ArrayList<>(store.rooms.get("TESTS"));
+        for (int i = 0; i < 250; i++) events.add(Map.of("e", "chat", "name", "P1", "helm", "stag", "text", "n" + i));
+        Room full = Room.load("TESTS", events, Store.NONE);
+        Fake guest = new Fake();
+        full.join(guest, "Late", null, null);
+        assertEquals(Room.CHAT_KEPT, log(guest).size());
+        assertEquals("n249", log(guest).getLast().get("text"));
     }
 }
