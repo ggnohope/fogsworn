@@ -1,5 +1,7 @@
 # Fogsworn
 
+![Ten knights in animal helms at a candlelit round table in a ruined castle on a lake](docs/gallery/round-table.jpg)
+
 A hidden-role game for 5–10 friends in the browser, in 3D, in Vietnamese and English. Knights sit at a round
 stone table in a ruined lake castle; some of them serve Mordred. The rules and role names follow the Arthurian
 hidden-role classics; the game's name, artwork, characters, texts and sounds are original.
@@ -8,6 +10,21 @@ hidden-role classics; the game's name, artwork, characters, texts and sounds are
   sends each seat only what that player may know, so a secret never reaches the wrong browser.
 - **Frontend:** React + TypeScript + Vite. The table is drawn with plain WebGL2, no 3D library.
 - Talk happens outside the game (Discord, Zalo…): the host can put the call link in the lobby.
+
+## Gallery
+
+All pictures are taken in the game itself, drawn by its own renderer.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/gallery/vote.jpg" alt="Knights at the table, the votes above their heads"><br><sub>The vote: everybody shows their hand at once</sub></td>
+    <td width="50%"><img src="docs/gallery/into-the-fog.jpg" alt="Two chairs stand empty, their knights fading into the mist"><br><sub>The team walks into the fog</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/gallery/your-chair.jpg" alt="The table seen from a chair, swords and candles under the moon"><br><sub>First person: the view from your own chair</sub></td>
+    <td width="50%"><img src="docs/gallery/good-wins.jpg" alt="The castle in golden light, all roles shown"><br><sub>The end: every role comes to light</sub></td>
+  </tr>
+</table>
 
 ## Quick start
 
