@@ -8,7 +8,7 @@ import { breathe, ease, mixV, rnd, span, swell, track } from './motion';
 import type { Film, Lamp, Pose, Spark, Stand } from './types';
 
 export interface OpenFacts { evil: number }
-const LEN = 6, DARK = { moon: [.62, .72, .84] as V3, fog: [.0105, .023, .033] as V3 }, NIGHT = { moon: [1, 1, 1] as V3, fog: [.0145, .0315, .0445] as V3 };
+const LEN = 6, DARK = { moon: [.62, .72, .84] as V3, fog: [.0105, .023, .033] as V3 };
 /** From 0 at the gate to 1 at your own place. */
 const near = (p: V3) => 1 - Math.abs(Math.atan2(p[0], p[2])) / Math.PI;
 
@@ -35,7 +35,7 @@ export function open(c: Stand, q: OpenFacts): Film {
       const day = ease(span(s, 1.6, 2.6));
       return {
         outside: s < 2.6, veil: .85 * (1 - ease(span(s, .5, 1.6))), shot: breathe({ eye, to, fov: mixN(.92, .84, ease(span(s, 1, 3))), w: .52 }, s), k: 1 - ease(span(s, LEN - 1.05, 1.05)), dim: 1 - ease(s / .5), knights, lamps, sparks,
-        glow: [0, 0, 0, 0, 0], mood: { moon: mixV(DARK.moon, NIGHT.moon, day), fog: mixV(DARK.fog, NIGHT.fog, day), warm: mixN(.02, 1, lit), blood: 0, dawn: 0 },
+        glow: [0, 0, 0, 0, 0], mood: { moon: mixV(DARK.moon, c.then.moon, day), fog: mixV(DARK.fog, c.then.fog, day), warm: mixN(.02, 1, lit), blood: 0, dawn: c.then.dawn * day },
         flame: (i) => { const u = span(s, flames[i]!, .3); return u && (u + swell(s, flames[i]!, .1, flames[i]! + .15, .5) * .5) * (1 - .1 * rnd(i + Math.floor(s * 18))); },
       };
     },

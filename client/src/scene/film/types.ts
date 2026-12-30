@@ -86,6 +86,11 @@ export interface Film {
 
 /** The measures of the table a film plays on. */
 export interface Stand {
+  /** The light as it was when the film began, and how high each candle burned: a film starts from there. */
+  now: Mood;
+  lit(candle: number): number;
+  /** The light of the table after it. It depends on the outcome: to be used only once that is told. */
+  then: Mood;
   n: number;
   you: number;
   /** Half of the table, compared with one for five. */

@@ -140,23 +140,26 @@ function TableTop({ game, room }: { game: GameJ; room: RoomJ }) {
         <span className="pips" aria-hidden="true">{[0, 1, 2, 3, 4].map((i) => <i key={i} className={i < game.rejects ? 'on' : ''} />)}</span>
         {game.rejects >= 4 && game.phase !== 'VOTE_RESULT' ? t('rejects.last') : t('rejects', { n: game.rejects })}
       </p>
-      <Clock room={room} step={game.step} />
+      <Clock room={room} step={game.step} ask={!game.phase.endsWith('RESULT')} />
     </div>
   );
 }
 
-function Clock({ room, step }: { room: RoomJ; step: number }) {
-  const { at } = useStore();
+/** Below this many seconds the clock turns gold and the candles crackle. */
+const SOON = 10;
+function Clock({ room, step, ask }: { room: RoomJ; step: number; /** The table is waiting for somebody to decide. */ ask: boolean }) {
+  const { at } = useStore(), { film } = usePlayback();
   const [, redraw] = useState(0);
   useEffect(() => { const id = setInterval(() => redraw((x) => x + 1), 250); return () => clearInterval(id); }, [step]);
-  const c = room.clock;
+  const c = room.clock, left = !c ? -1 : c.waiting || c.paused ? c.left : Math.max(0, c.left - (Date.now() - at));
+  const soon = ask && film === null && !!c && !c.paused && !c.waiting && c.total > (SOON + 2) * 1000 && left > 0 && left <= SOON * 1000;
+  useEffect(() => { if (soon) play('soon'); }, [soon, step]);
   if (!c) return null;
   if (c.paused) return <p className="clock still">{t('paused')}</p>;
   if (c.left < 0) return null;
-  const left = c.waiting ? c.left : Math.max(0, c.left - (Date.now() - at));
   const secs = Math.ceil(left / 1000);
   return (
-    <p className={`clock${secs <= 10 && !c.waiting ? ' soon' : ''}`} role="timer">
+    <p className={`clock${secs <= SOON && !c.waiting ? ' soon' : ''}`} role="timer">
       <span>{Math.floor(secs / 60)}:{String(secs % 60).padStart(2, '0')}</span>
       <i style={{ transform: `scaleX(${c.total > 0 ? left / c.total : 0})` }} />
       {c.waiting && <small>{t('waiting')}</small>}
@@ -192,6 +195,8 @@ function useCues(game: GameJ, turn: boolean, you: number) {
     if (before.step !== game.step && filmed !== game.step) {
       if (game.phase === 'VOTE_RESULT') { play('flip'); if (game.rejects === 4) play('low'); }
       else if (game.phase === 'QUEST_RESULT') play(game.quests.at(-1)!.success ? 'success' : 'fail');
+      // the strike is decided: silence, one drum, and then the end
+      else if (game.phase === 'OVER' && (game.reason === 'MERLIN_FOUND' || game.reason === 'MERLIN_SAFE')) { play('drum'); setTimeout(() => play('end'), 900); }
       else if (game.phase === 'OVER') play('end');
     }
     if (turn && (!before.turn || before.step !== game.step)) play('turn');

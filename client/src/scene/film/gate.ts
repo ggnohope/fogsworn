@@ -4,7 +4,7 @@
  */
 import { at, chain, mixN, RY, RZ, T, type V3 } from '../gl';
 import type { Cue } from '../../shared/sound';
-import { breathe, ease, mixShot, span, swell, toward, track } from './motion';
+import { breathe, ease, mixShot, span, swell, toward } from './motion';
 import type { Film, Lamp, Pose, Shot, Spark, Stand } from './types';
 
 export interface GateFacts { team: number[] }
@@ -34,7 +34,8 @@ export function gate(c: Stand, q: GateFacts): Film {
       const cut = Math.max(swell(s, OUT - .22, .20, OUT + .02, .28), swell(s, LEN - .58, .24, LEN - .32, .32)), over = s >= LEN - .33;
       return {
         shot: breathe(away ? mixShot(road, road2, ease(span(s, OUT, LEN - OUT))) : mixShot(table, table2, ease(s / (OUT + .5))), s), k: over ? 0 : away ? 1 : ease(s / .7), dim: cut * .96, knights, lamps, sparks,
-        flame: (i) => (i < c.onTable ? 1 - track(s, [[.7, 0], [1.6, .35], [LEN - 1, .35], [LEN, 0]]) : 1),
+        // the table darkens as they go: see 'empty' in scene.ts
+        flame: (i) => (i < c.onTable ? mixN(c.lit(i), .34, ease(span(s, .7, 1.2))) : 1),
       };
     },
   };

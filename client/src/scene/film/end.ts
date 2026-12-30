@@ -9,7 +9,7 @@ import { breathe, ease, eyesOf, glide, hand, mixShot, mixV, rnd, span, swell, to
 import type { Film, Lamp, Line, Pose, Shot, Spark, Stand } from './types';
 
 export interface EndFacts { how: 'dawn' | 'mist' | 'empty'; evil: number[]; /** The seat where it began: the swords go up from here, or this one stays down. */ from: number; /** Merlin was struck down. */ fallen: number; /** What it says first. */ why?: string }
-const LEN = 5, NIGHT = { moon: [1, 1, 1] as V3, fog: [.0145, .0315, .0445] as V3 };
+const LEN = 5;
 
 /** `start`: the last shot of the film before this one; the camera pulls back from there. */
 export function end(c: Stand, q: EndFacts, start?: Shot): Film {
@@ -60,8 +60,8 @@ export function end(c: Stand, q: EndFacts, start?: Shot): Film {
         }
         return {
           shot: breathe(pull(s, start ? 0 : .8, start ? 2.8 : 2.6), s), k: k(s), dim: dim(s), hideSwords: hideSwords(s), knights, sparks, veil,
-          mood: { moon: mixV(NIGHT.moon, BLOOD.moon, red), fog: mixV(NIGHT.fog, BLOOD.fog, red), warm: mixN(1, BLOOD.warm, red), blood: red, dawn: 0 },
-          flame: (i) => (i < c.onTable ? (start ? 0 : 1 - span(s, .7 + (i % c.onTable) * .07, .2)) : 1 - .92 * veil),
+          mood: { moon: mixV(c.now.moon, BLOOD.moon, red), fog: mixV(c.now.fog, BLOOD.fog, red), warm: mixN(c.now.warm, BLOOD.warm, red), blood: red, dawn: c.now.dawn * (1 - red) },
+          flame: (i) => (i < c.onTable ? (start ? 0 : c.lit(i) * (1 - span(s, .7 + (i % c.onTable) * .07, .2))) : 1 - .92 * veil),
         };
       },
     };
@@ -82,8 +82,8 @@ export function end(c: Stand, q: EndFacts, start?: Shot): Film {
         }
         return {
           shot: breathe(pull(s, .5, 3.0), s), k: k(s), knights, sparks,
-          mood: { moon: mixV(NIGHT.moon, BLOOD.moon, red), fog: mixV(NIGHT.fog, BLOOD.fog, red), warm: mixN(1 - .55 * ease(span(s, OFF, good.length * gap)), BLOOD.warm, red), blood: red, dawn: 0 },
-          flame: (i) => (i < c.onTable ? 1 - span(s, OFF + (i / c.onTable) * good.length * gap, .25) : 1 - .5 * red * (1 - back)),
+          mood: { moon: mixV(c.now.moon, BLOOD.moon, red), fog: mixV(c.now.fog, BLOOD.fog, red), warm: mixN(c.now.warm * (1 - .55 * ease(span(s, OFF, good.length * gap))), BLOOD.warm, red), blood: red, dawn: c.now.dawn * (1 - red) },
+          flame: (i) => (i < c.onTable ? c.lit(i) * (1 - span(s, OFF + (i / c.onTable) * good.length * gap, .25)) : 1 - .5 * red * (1 - back)),
         };
       },
     };

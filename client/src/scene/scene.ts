@@ -7,7 +7,8 @@ import { at, boxes, carve, chain, clamp, grain, hex, look, mixN, mul, norm, orth
 
 export type SwordLook = 'idle' | 'now' | 'won' | 'lost';
 export type View = 'lobby' | 'table' | 'votes' | 'gate' | 'swords' | 'close' | 'end';
-export type Mood = 'night' | 'blood' | 'dawn' | 'asleep';
+/** The light of the table: dusk in the lobby, night while they talk, hushed for a vote, empty while a team is away, bright or dim after a quest. */
+export type Mood = 'dusk' | 'night' | 'hushed' | 'empty' | 'bright' | 'dim' | 'blood' | 'dawn' | 'asleep';
 export interface SeatLook {
   helm: Helm;
   here: boolean;
@@ -32,6 +33,8 @@ export interface Look {
   out?: number[];
   /** Mist lies on the table. */
   mist?: boolean;
+  /** How much of the day is still, or again, in the sky, 0 to 1: it changes with every quest. */
+  hour?: number;
 }
 /** Where a seat is on screen, in CSS pixels: the helm, the name, and how big the helm looks. */
 export interface Spot { x: number; y: number; nameY: number; size: number; shown: boolean; /** -1 or 1: off the left or right of the screen, the name waits at the edge. */ edge: number }
@@ -64,12 +67,24 @@ const VIEWS: Record<View, { el: [number, number]; to: V3; w: [number, number]; h
   close: { el: [.19, .30], to: [0, 1.35, -.2], w: [3.6, 3.2], h: 2.6 },
   end: { el: [.17, .26], to: [0, 1.45, -.2], w: [4.4, 3.75], h: 2.9 },
 };
-const MOODS: Record<Mood, { moon: V3; warm: number; fog: V3; blood: number; dawn: number }> = {
-  night: { moon: [1, 1, 1], warm: 1, fog: [.0145, .0315, .0445], blood: 0, dawn: 0 },
-  blood: { moon: [.85, .27, .16], warm: .26, fog: [.042, .009, .012], blood: 1, dawn: 0 },
-  dawn: { moon: [1.7, 1.0, .64], warm: .95, fog: [.072, .043, .036], blood: 0, dawn: 1 },
-  asleep: { moon: [.40, .48, .60], warm: .02, fog: [.0075, .015, .022], blood: 0, dawn: 0 },
+/** flame: how high the candles of the table burn. */
+const MOODS: Record<Mood, { moon: V3; warm: number; fog: V3; blood: number; dawn: number; flame: number }> = {
+  dusk: { moon: [1.22, .90, .80], warm: .95, fog: [.036, .036, .047], blood: 0, dawn: .42, flame: 1 },
+  night: { moon: [1, 1, 1], warm: 1, fog: [.0145, .0315, .0445], blood: 0, dawn: 0, flame: 1 },
+  hushed: { moon: [.86, .88, .92], warm: .50, fog: [.0125, .0275, .039], blood: 0, dawn: 0, flame: .55 },
+  empty: { moon: [.94, .97, 1.02], warm: .26, fog: [.0135, .030, .0435], blood: 0, dawn: 0, flame: .34 },
+  bright: { moon: [1, 1, 1], warm: 1.25, fog: [.0160, .0325, .0440], blood: 0, dawn: 0, flame: 1.25 },
+  dim: { moon: [.84, .87, .93], warm: .52, fog: [.0120, .026, .037], blood: 0, dawn: 0, flame: .62 },
+  blood: { moon: [.85, .27, .16], warm: .26, fog: [.042, .009, .012], blood: 1, dawn: 0, flame: 0 },
+  dawn: { moon: [1.7, 1.0, .64], warm: .95, fog: [.072, .043, .036], blood: 0, dawn: 1, flame: 1 },
+  asleep: { moon: [.40, .48, .60], warm: .02, fog: [.0075, .015, .022], blood: 0, dawn: 0, flame: 0 },
 };
+/** What is left of the sun in a night sky at hour 1. */
+const SUNK = { moon: [1.30, .92, .78] as V3, fog: [.040, .037, .046] as V3, dawn: .50 };
+function lightOf(l: Look): (typeof MOODS)[Mood] {
+  const base = MOODS[l.mood], hour = base.blood || base.dawn || l.mood === 'asleep' ? 0 : l.hour ?? 0, tint = (a: V3, b: V3) => a.map((x, i) => mixN(x, b[i]!, hour)) as V3;
+  return { ...base, moon: tint(base.moon, SUNK.moon), fog: tint(base.fog, SUNK.fog), dawn: base.dawn + SUNK.dawn * hour };
+}
 
 interface Knight {
   look: SeatLook; ang: number; fade: number; place: 'seat' | 'gate'; walk: number; lane: number; gone: boolean; seed: number;
@@ -132,6 +147,7 @@ export class Scene {
   private mist = 0; private taper = { ang: 0, lift: 0, lit: 0 };
   private reel: { film: Film; s: number; speed: number; after: Look; on: Hooks; cue: number; line: number } | null = null; private frame: Frame | null = null;
   private time = 0; private last = 0; private raf = 0; private frameNo = 0; private busyUntil = 0; private first = true;
+  private lag = 0; private filmEma = 16.7; private thrift = 1;
   private slow = 0; private ema = 16.7; private warmup = 0; private drawn = 0; private fpsAt = 0; private pointer = 0;
   private dead = false; private touch = matchMedia('(pointer: coarse)').matches; private raised = false; private good = 0;
 
@@ -195,8 +211,9 @@ export class Scene {
   /** The film stops here, and the table is as it will be after it. */
   cut(): void { const r = this.reel; if (!r) return; this.reel = this.frame = null; this.set(r.after); }
   private measure(l: Look): Stand {
-    const n = Math.max(l.seats.length, 1), you = Math.max(l.you, 0), ring = RING[Math.min(10, n)]!, wide = (ring - .62) / 2.4;
+    const n = Math.max(l.seats.length, 1), you = Math.max(l.you, 0), ring = RING[Math.min(10, n)]!, wide = (ring - .62) / 2.4, burn = this.flame.slice(), q = this.mood;
     return {
+      now: { moon: [...q.moon], warm: q.warm, fog: [...q.fog], blood: q.blood, dawn: q.dawn }, then: lightOf(l), lit: (i) => burn[i] ?? 1,
       n, you: l.you, wide, onTable: this.assets.head.onTable,
       candle: (i) => { const [x, y, z] = this.assets.head.flames[i]!, k = i < this.assets.head.onTable ? wide : 1; return [x * k, y, z * k]; },
       seat: (i) => { const a = (-(i - you) / n) * TAU; return chain(T(Math.sin(a) * ring, 0, Math.cos(a) * ring), RY(a + Math.PI)); },
@@ -273,8 +290,16 @@ export class Scene {
     this.stats.ms = mixN(this.stats.ms, performance.now() - t0, .1);
     this.drawn++;
     if (now - this.fpsAt > 500) { this.stats.fps = Math.round((this.drawn * 1000) / (now - this.fpsAt)); this.drawn = 0; this.fpsAt = now; }
-    if (this.reel) this.warmup = 0; else if (this.quality !== 'high') this.adapt(raw, now); // close-ups say nothing about the table
+    if (this.quality !== 'high') { if (this.reel) { this.warmup = 0; this.spare(raw); } else this.adapt(raw, now); } // a film says nothing about the table
   };
+  /** A film must not run slower than the table on the same device: if it does, it is drawn with fewer pixels, and so are the ones after it. */
+  private spare(raw: number) {
+    if (raw > 400) return;
+    this.filmEma = mixN(this.filmEma, raw, .12);
+    if (this.filmEma < Math.max(21, this.ema * 1.15)) { this.lag = 0; return; }
+    if (++this.lag < 10) return;
+    this.lag = 0; this.filmEma = this.ema; this.thrift = Math.max(.62, this.thrift * .88);
+  }
   /** Starts at the level this device settled on last time; a new phone starts a little below full sharpness. */
   private recall(gl: WebGL2RenderingContext) {
     try { const f = JSON.parse(localStorage.getItem('fs.fit') ?? 'null') as { s: number; l: number } | null; if (f && f.s >= .5 && f.s <= 1) { this.stats.scale = f.s; this.stats.level = f.l; return; } } catch { /* storage unavailable */ }
@@ -310,13 +335,18 @@ export class Scene {
     if (d.back && !d.on) { d.yaw = mixN(d.yaw, 0, ease(dt, 2.5)); d.pitch = mixN(d.pitch, 0, ease(dt, 2.5)); }
     const ki = this.first ? 1 : ease(dt, 5); c.top = mixN(c.top, this.inset.top, ki); c.bottom = mixN(c.bottom, this.inset.bottom, ki); c.right = mixN(c.right, this.inset.right, ki);
     c.az = this.still ? 0 : mixN(c.az, Math.sin(t * .11) * .035 + this.pointer * .07 + (w.view === 'lobby' || w.view === 'end' ? Math.sin(t * .07) * .09 : 0), ease(dt, 1.5));
-    const m = MOODS[w.mood], q = this.mood; this.dusk = this.first ? 0 : mixN(this.dusk, w.mood === 'asleep' ? 1 : 0, ease(dt, 6)); const quick = this.dusk > .02 ? 5 : 0, km = this.first ? 1 : ease(dt, 1.3 + quick);
+    const m = lightOf(w), q = this.mood; this.dusk = this.first ? 0 : mixN(this.dusk, w.mood === 'asleep' ? 1 : 0, ease(dt, 6)); const quick = this.dusk > .02 ? 5 : 0, km = this.first ? 1 : ease(dt, 1.3 + quick);
     for (let i = 0; i < 3; i++) { q.moon[i] = mixN(q.moon[i]!, m.moon[i]!, km); q.fog[i] = mixN(q.fog[i]!, m.fog[i]!, km); }
     q.warm = mixN(q.warm, m.warm, km); q.blood = mixN(q.blood, m.blood, km); q.dawn = mixN(q.dawn, m.dawn, km);
     const F = this.frame; if (F?.mood) { const o = F.mood; if (o.moon) q.moon = [...o.moon]; if (o.fog) q.fog = [...o.fog]; q.warm = o.warm ?? q.warm; q.blood = o.blood ?? q.blood; q.dawn = o.dawn ?? q.dawn; }
     w.swords.forEach((s, i) => { this.swordGlow[i] = F?.glow?.[i] ?? mixN(this.swordGlow[i]!, s === 'won' ? 1 : 0, this.first ? 1 : ease(dt, 1.6)); });
     // under the red moon the table's own candles are out
-    for (let i = 0; i < this.flame.length; i++) this.flame[i] = F?.flame?.(i) ?? mixN(this.flame[i]!, w.mood === 'asleep' || (i < this.assets.head.onTable && (w.mood === 'blood' || w.out?.includes(i))) ? 0 : 1, this.first ? 1 : ease(dt, 1.8 + quick));
+    for (let i = 0; i < this.flame.length; i++) {
+      const table = i < this.assets.head.onTable, out = table && w.out?.includes(i), film = F?.flame?.(i);
+      // after a failed quest every third one has gone out, and the rest never settle
+      const high = out || (w.mood === 'dim' && table && i % 3 === 1) ? 0 : table ? m.flame * (w.mood === 'dim' && !this.still ? 1 + Math.sin(t * 7.3 + i * 2.1) * .22 : 1) : w.mood === 'asleep' ? 0 : 1;
+      this.flame[i] = film === undefined ? mixN(this.flame[i]!, high, this.first ? 1 : ease(dt, 1.8 + quick)) : mixN(this.flame[i]!, out ? 0 : film, ease(dt, 16));
+    }
     this.mist = mixN(this.mist, w.mist ? 1 : 0, this.first ? 1 : ease(dt, .7));
 
     const angOf = (i: number) => (-(i - Math.max(w.you, 0)) / n) * TAU, seatAt = (i: number): V3 => { const a = angOf(i); return [Math.sin(a) * SEAT_R, 1.7, Math.cos(a) * SEAT_R]; };
@@ -373,7 +403,7 @@ export class Scene {
     // the leader's candle goes from hand to hand along the edge of the table
     const lead = w.leader ?? -1, tp = this.taper, to = lead >= 0 ? angOf(lead) : tp.ang, far = turn(tp.ang, to);
     if (tp.lit < .03 || this.first || this.still) tp.ang = to; else tp.ang += far * ease(dt, 3.2);
-    tp.lift = Math.min(1, Math.abs(far) * 1.4); tp.lit = mixN(tp.lit, lead >= 0 && (w.mood === 'night') ? 1 : 0, this.first ? 1 : ease(dt, 5));
+    tp.lift = Math.min(1, Math.abs(far) * 1.4); tp.lit = mixN(tp.lit, lead >= 0 ? 1 : 0, this.first ? 1 : ease(dt, 5));
     this.first = this.first && w.seats.length === 0;
   }
 
@@ -391,7 +421,7 @@ export class Scene {
 
   private draw() {
     const gl = this.gl, cv = this.canvas, W = cv.clientWidth || 1, H = cv.clientHeight || 1, touch = this.touch;
-    const dpr = Math.min(devicePixelRatio || 1, this.quality === 'low' ? 1.25 : touch ? 2 : 2) * this.stats.scale, pw = Math.max(1, Math.round(W * dpr)), ph = Math.max(1, Math.round(H * dpr));
+    const dpr = Math.min(devicePixelRatio || 1, this.quality === 'low' ? 1.25 : touch ? 2 : 2) * this.stats.scale * (this.reel ? this.thrift : 1), pw = Math.max(1, Math.round(W * dpr)), ph = Math.max(1, Math.round(H * dpr));
     if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
     this.stats.width = pw; this.stats.height = ph; this.stats.tris = 0; this.stats.calls = 0;
     const SEAT_R = this.ring, wide = (SEAT_R - .62) / 2.4, own1 = this.mine;
@@ -437,9 +467,9 @@ export class Scene {
         items.push({ p: P_[what]!, m: what === 'half' ? mul(blade, UPRIGHT) : blade, glow: glow ?? 0, cast: true });
       }
       if (kn.lantern > .03) {
-        const gate = kn.place === 'gate', L = gate ? chain(f, T(.66 - 1.32 * (kn.lane % 2), .5, .3)) : chain(base, T(hid ? 1.0 : .74, 1.01 + (1 - kn.lantern) * .3, hid ? 1.5 : 1.06)), g = Math.min(kn.lantern, kn.fade) * flick;
+        const gate = kn.place === 'gate', L = gate ? chain(f, T(.66 - 1.32 * (kn.lane % 2), .5, .3)) : chain(base, T(hid ? 1.0 : .74, 1.01 + (1 - kn.lantern) * .3, hid ? 1.5 : 1.06)), g = Math.min(kn.lantern, kn.fade) * flick, k = 2.4 * g * (1 + .9 * clamp(1.1 - q.warm) * (1 - q.blood)); // they count for more when the candles are low
         items.push({ p: P_.lantern!, m: mul(L, S(1.12)), fade: Math.min(kn.lantern, kn.fade), glow: g, cast: !gate });
-        const p = at(L, [0, .19, 0]); lamps.push([p, 1.5, [WARM[0] * 2.4 * g, WARM[1] * 2.4 * g, WARM[2] * 2.4 * g]]);
+        const p = at(L, [0, .19, 0]); lamps.push([p, 1.5, [WARM[0] * k, WARM[1] * k, WARM[2] * k]]);
         this.sprite(p, gate ? 1.5 : .62, gate ? 1.5 : .62, 2, 0, [.55 * g, .29 * g, .10 * g]);
       }
       if (kn.look.aimed) { const m1 = mixN(.2, 1, q.blood); lamps.unshift([[x * .72, 2.75, z * .72], 1.1, [7.5 * m1, 4.6 * m1, 3.4 * m1]]); }
@@ -483,6 +513,9 @@ export class Scene {
       gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     }
     gl.viewport(0, 0, pw, ph);
+    // the dark bars of a cutscene (.film-frame in styles.css) hide this much above and below: nothing is drawn there
+    const bars = this.reel && this.reel.s / this.reel.speed > .75 ? Math.floor((clamp(H * .09, 38, 92) - 2) * dpr) : 0;
+    if (bars) { gl.enable(gl.SCISSOR_TEST); gl.scissor(0, bars, pw, ph - bars * 2); }
     gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT);
     const use = (p: Program, maps: Record<string, WebGLTexture>) => {
       gl.useProgram(p.p); const u = p.u, f3 = (k: string, a: ArrayLike<number>) => u[k] && gl.uniform3f(u[k]!, a[0]!, a[1]!, a[2]!);
@@ -519,7 +552,7 @@ export class Scene {
     // shadows first, then mist from far to near, then light
     const rank = [0, 4, 3, 1, 2, -1, 2, 2.5], idx = Array.from({ length: this.nSprites }, (_, i) => i).sort((a, b) => rank[this.sprites[a * 11 + 5]!]! - rank[this.sprites[b * 11 + 5]!]!), out = new Float32Array(this.nSprites * 11); idx.forEach((i, j) => out.set(this.sprites.subarray(i * 11, i * 11 + 11), j * 11));
     gl.bindVertexArray(this.spriteVao); gl.bindBuffer(gl.ARRAY_BUFFER, this.spriteBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, out); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.nSprites);
-    gl.disable(gl.BLEND); gl.depthMask(true); gl.enable(gl.CULL_FACE); gl.depthFunc(gl.LESS); gl.bindVertexArray(null);
+    gl.disable(gl.BLEND); gl.depthMask(true); gl.enable(gl.CULL_FACE); gl.depthFunc(gl.LESS); gl.bindVertexArray(null); if (bars) gl.disable(gl.SCISSOR_TEST);
 
     if (this.onSpots) {
       const scr = (p: V3): [number, number, number] => { const w = VP[3]! * p[0] + VP[7]! * p[1] + VP[11]! * p[2] + VP[15]!, s = at(VP, p); return [(s[0] / w * .5 + .5) * W, (.5 - s[1] / w * .5) * H, w]; };

@@ -19,7 +19,7 @@ export function vote(c: Stand, q: VoteFacts): Film {
   const lines: Line[] = [{ at: TELL + .05, key: q.approved ? 'vote.passed' : 'vote.failed' }], yes = q.votes.filter(Boolean).length;
   if (!q.short) lines.push({ at: TELL + .85, key: 'vote.tally', vars: { y: yes, n: c.n - yes } });
   return {
-    kind: 'vote', len, turn: UP, tail: q.short ? .7 : .9, cues: cues.sort((a, b) => a[0] - b[0]), lines,
+    kind: 'vote', len, turn: TELL, tail: q.short ? .7 : .9, cues: cues.sort((a, b) => a[0] - b[0]), lines,
     frame(s) {
       const lift = glide(span(s, UP, .30)), back = q.short ? .7 : .9, knights: Record<number, Pose> = {}, lamps: Lamp[] = [], sparks: Spark[] = [], told = ease(span(s, TELL, .3)), flare = swell(s, TELL, .18, TELL + .35, 1.1);
       for (let i = 0; i < c.n; i++) {
@@ -34,7 +34,8 @@ export function vote(c: Stand, q: VoteFacts): Film {
       const shot = mixShot(mixShot(low, low2, ease(s / UP)), high, ease(span(s, UP - .12, q.short ? .7 : 1.0)));
       return {
         shot: breathe(shot, s, jolt(s, UP + .1, 7) * .25), k: ease(s / .6) * (1 - ease(span(s, len - back, back))), knights, lamps, sparks, away: s > .15 && s < UP + .2 ? away : undefined,
-        flame: (i) => (i < c.onTable ? (1 - .30 * ease(s / .7) * (1 - ease(span(s, UP, .4))) + (q.approved ? .2 : -.25) * flare) * (i === q.candle && !q.approved ? 1 - span(s, TELL, .15) : 1) : 1),
+        mood: { ...c.now, warm: mixN(c.now.warm, c.then.warm, ease(span(s, UP, .6))) },
+        flame: (i) => (i < c.onTable ? (mixN(c.lit(i), 1, ease(span(s, UP, .4))) + (q.approved ? .2 : -.25) * flare) * (i === q.candle && !q.approved ? 1 - span(s, TELL, .15) : 1) : 1),
       };
     },
   };

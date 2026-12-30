@@ -117,7 +117,7 @@ fieldset > .check { justify-content: flex-start; }
 .pips { display: inline-flex; gap: 4px; } .pips i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid currentColor; } .pips i.on { background: var(--evil); border-color: var(--evil); }
 .clock { grid-area: clock; justify-self: end; text-align: right; font: 600 22px var(--body); font-variant-numeric: tabular-nums; width: 120px; }
 .clock i { display: block; height: 3px; background: var(--mist); transform-origin: right; border-radius: 2px; transition: transform .25s linear; }
-.clock.soon { color: var(--candle); } .clock.soon i { background: var(--candle); } .clock small { font: 400 12px/1.2 var(--body); display: block; color: var(--mist); margin-top: 4px; } .clock.still { width: auto; font-size: 18px; color: var(--candle); }
+.clock.soon { color: var(--candle); } .clock.soon span { animation: beat 1s ease-out infinite; } @keyframes beat { from { opacity: 1; } 60% { opacity: .72; } } @media (prefers-reduced-motion: reduce) { .clock.soon span { animation: none; } } .clock.soon i { background: var(--candle); } .clock small { font: 400 12px/1.2 var(--body); display: block; color: var(--mist); margin-top: 4px; } .clock.still { width: auto; font-size: 18px; color: var(--candle); }
 
 /* a seat lies on its knight's head; the scene moves it. Its name stands above or below, or waits at the edge of the screen */
 .ring { position: fixed; inset: 0; z-index: 0; }
@@ -239,4 +239,4 @@ fieldset > .check { justify-content: flex-start; }
 @media (min-width: 900px) and (min-height: 501px) { .filming:has(.talk) .film-frame p, .filming:has(.talk) .film-frame button { right: 352px; } }
 @media (max-width: 899px), (max-height: 500px) { .filming .talk { visibility: hidden; } }
 @keyframes film-in { from { opacity: 0; } } @keyframes bar { from { transform: scaleY(0); } }
-.pick legend { margin-bottom: 8px; } .pick .row { display: grid; grid-template-columns: repeat(3, 1fr); } .pick button { padding: 10px 6px; } .pick button[aria-pressed=true] { background: var(--candle); border-color: var(--candle); color: #22160a; } .pick .hint { margin-top: 10px; }
+.pick + .pick { margin-top: 18px; } .pick + .hint { margin-top: 18px; } .volume { display: flex; align-items: center; gap: 12px; } .volume input { flex: 1; min-width: 0; min-height: 44px; } .volume output { width: 46px; text-align: right; font-variant-numeric: tabular-nums; } .pick legend { margin-bottom: 8px; } .pick .row { display: grid; grid-template-columns: repeat(3, 1fr); } .pick button { padding: 10px 6px; } .pick button[aria-pressed=true] { background: var(--candle); border-color: var(--candle); color: #22160a; } .pick .hint { margin-top: 10px; }

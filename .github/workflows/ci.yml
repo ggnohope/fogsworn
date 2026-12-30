@@ -32,7 +32,7 @@ jobs:
         working-directory: server
         run: mvn -B package
 
-      - name: No cutscene tells its ending early
+      - name: No cutscene gives away a role or its ending
         working-directory: client
         run: npm run check:films
 

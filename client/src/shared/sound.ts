@@ -2,33 +2,40 @@ import { useSyncExternalStore } from 'react';
 
 /** Every sound is made on the spot, no files to load. Quiet by default: friends are talking over them. */
 export type Cue =
-  | 'turn' | 'seal' | 'flip' | 'success' | 'fail' | 'end' | 'chosen'
+  | 'turn' | 'seal' | 'flip' | 'success' | 'fail' | 'end' | 'chosen' | 'soon'
   // the night of the roles: the same two for every role, because friends are listening
   | 'hush' | 'wake'
   // the cutscenes
   | 'bell' | 'light' | 'lantern' | 'step' | 'low'
   | 'card' | 'good' | 'crack' | 'blaze' | 'break' | 'puff' | 'gust' | 'eyes' | 'draw' | 'heart' | 'swing' | 'drum' | 'dawn';
 
-/** Where a sound goes: the speakers, or a recording. */
-export interface Desk { ctx: BaseAudioContext; out: AudioNode; noise: AudioBuffer }
+/** Where a sound goes: the speakers, or a recording. `out` is as loud as the player likes it. */
+export interface Desk { ctx: BaseAudioContext; out: GainNode; noise: AudioBuffer }
+/** What a new player hears: 30 of 100. Every sound below is balanced at this volume. */
+const VOLUME = 30;
 export function openDesk(ctx: BaseAudioContext): Desk {
   const noise = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate), data = noise.getChannelData(0);
   for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-  const out = ctx.createDynamicsCompressor();
-  out.connect(ctx.destination);
+  const out = ctx.createGain(), limit = ctx.createDynamicsCompressor();
+  out.connect(limit).connect(ctx.destination);
   return { ctx, out, noise };
 }
 
-const KEY = 'fs.muted';
+const KEY = 'fs.muted', VOLUME_KEY = 'fs.volume';
 let live: { ctx: AudioContext; desk: Desk } | null = null;
-let muted = false;
-try { muted = localStorage.getItem(KEY) === '1'; } catch { /* storage unavailable */ }
+let muted = false, volume = VOLUME;
+try { muted = localStorage.getItem(KEY) === '1'; const v = parseFloat(localStorage.getItem(VOLUME_KEY) ?? ''); if (v >= 0 && v <= 100) volume = v; } catch { /* storage unavailable */ }
 const listeners = new Set<() => void>();
+
+const tell = () => listeners.forEach((l) => l());
+/** The speakers, once the player has touched the page and wants to hear anything. */
+export const speakers = (): Desk | null => (live && !muted && volume > 0 ? live.desk : null);
+export const onSpeakers = (l: () => void) => { listeners.add(l); return () => listeners.delete(l); };
 
 // Browsers only allow sound after a touch or a key.
 const unlock = () => {
   try {
-    if (!live) { const ctx = new AudioContext(); live = { ctx, desk: openDesk(ctx) }; }
+    if (!live) { const ctx = new AudioContext(); live = { ctx, desk: openDesk(ctx) }; live.desk.out.gain.value = volume / VOLUME; tell(); }
     void live.ctx.resume();
   } catch { /* no audio on this device */ }
 };
@@ -77,6 +84,7 @@ const CUES: Record<Cue, (d: Desk, t: number) => void> = {
   fail: (d, t) => { tone(d, 233, t, 0.9, 0.35, 'sawtooth', 0.5); tone(d, 247, t + 0.02, 0.7, 0.25, 'square', 0.45); },
   end: (d, t) => [147, 220, 294].forEach((f) => tone(d, f, t, 2.4, 0.4, 'triangle')),
   chosen: (d, t) => { metal(d, 980, t, 0.9, 0.34); metal(d, 1310, t + 0.09, 1.1, 0.26); },
+  soon: (d, t) => [0, 0.09, 0.21, 0.26, 0.47, 0.61, 0.66, 0.9, 1.15].forEach((at, i) => { hiss(d, 'bandpass', 2600 + (i * 977) % 2400, 1500, t + at, 0.035, 1.5 - (i % 3) * 0.4, 2.4, 0.002); if (i % 3 === 0) hiss(d, 'lowpass', 900, 200, t + at, 0.09, 0.9); }),
   hush: (d, t) => { hiss(d, 'lowpass', 1500, 240, t, 0.3, 0.8, 0.7, 0.02); hiss(d, 'lowpass', 1300, 220, t + 0.13, 0.3, 0.6, 0.7, 0.02); tone(d, 65, t + 0.1, 2.6, 0.36, 'sine', 0.94, 0.5); tone(d, 98, t + 0.1, 2.4, 0.13, 'triangle', 0.95, 0.6); },
   wake: (d, t) => { hiss(d, 'bandpass', 500, 1700, t, 0.4, 0.5, 0.8, 0.12); tone(d, 294, t + 0.05, 1.0, 0.16, 'triangle', 1, 0.08); },
 
@@ -109,8 +117,17 @@ export function play(cue: Cue) {
 export function toggleMute() {
   muted = !muted;
   try { localStorage.setItem(KEY, muted ? '1' : '0'); } catch { /* ignore */ }
-  listeners.forEach((l) => l());
+  tell();
 }
+/** 0 to 100. Moving it also undoes the mute button, or nothing would happen. */
+export function setVolume(v: number) {
+  volume = v;
+  if (muted && v > 0) toggleMute();
+  if (live) live.desk.out.gain.setTargetAtTime(v / VOLUME, live.ctx.currentTime, 0.04);
+  try { localStorage.setItem(VOLUME_KEY, String(v)); } catch { /* ignore */ }
+  tell();
+}
+export const useVolume = () => useSyncExternalStore(onSpeakers, () => volume);
 
 export function useMuted(): boolean {
   return useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, () => muted);

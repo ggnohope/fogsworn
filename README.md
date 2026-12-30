@@ -60,7 +60,8 @@ cd client && npm install && npm run dev    # http://localhost:5173, proxies /ws 
 - `mvn test` in `server/`: rules, whole games with computer players at every table size, and a test that no view
   sent to a player gives away what that player may not know.
 - `node scripts/smoke-multiplayer.mjs http://localhost:8080 7`: plays a full game over real sockets.
-- `npm run typecheck` in `client/`, and `npm run check:films`: no cutscene tells its ending early.
+- `npm run typecheck` in `client/`, and `npm run check:films`: before the roles are public, no cutscene, light or
+  background sound depends on a player's role, and none tells its ending early.
 
 Rooms are saved as `data/rooms/CODE.jsonl` and replayed after a restart. `DATA_DIR=/path` moves the folder,
 `DATA_DIR=none` turns saving off.
@@ -75,6 +76,9 @@ Rooms are saved as `data/rooms/CODE.jsonl` and replayed after a restart. `DATA_D
 - **Speed:** the light on the castle is worked out in advance and stored in two textures (moon and candles), so
   a frame only has to shade the knights. On slow devices the scene lowers its resolution, then drops the moving
   shadows. `localStorage['fs.q'] = 'low'` or `'high'` fixes the level.
+- **Light:** every phase has its own (`MOODS` in `scene.ts`, chosen in `look.ts`): dusk in the lobby with a candle more for
+  everybody who sits down, low candles for a vote, a dark table while a team is away, brighter or guttering candles after a
+  quest. The sky goes from dusk to midnight and grows pale again on the fifth quest.
 - **No WebGL2?** There is no second table to maintain. The seats become a plain list of names with the same marks and buttons, a card says why, and **Try again** reloads the page into the same seat. The same list stands in while the scene loads, and a scene that is lost in the middle of a game comes back by itself; after three losses in a minute it gives up.
 
 ### Cutscenes
@@ -96,8 +100,16 @@ team leaving, a quest's result, the blood moon, the assassin's strike and the en
   shows the table as it is, without a film.
 - The server adds the length of a film to the clock of the phase it opens (`OPEN_MS`, `GATE_MS` and `MOON_MS` in
   `Room.java`), and computer players wait for it. A new film in front of a decision needs the same.
-- `npm run dev`, then http://localhost:5173/film.html: every film at every table size, with a slider to any second. It is
-  not part of the build.
+- A film may not run slower than the table: what the dark bars hide is not drawn, and a device that still lags draws films
+  with fewer pixels.
+- `npm run dev`, then http://localhost:5173/film.html: every film at every table size, with a slider to any second.
+  **Measure** times each one against the table on the machine it runs on. The page is not part of the build.
+
+### Sound
+
+All sounds are made in the browser, no files. `shared/sound.ts` has the short ones and the volume (30 of 100 for a new
+player), `shared/air.ts` says how much wind, water and candle crackle each phase has, and `shared/ambience.ts` plays them.
+The volume and the background are in **Settings**, per device.
 
 The files in `client/public/scene/` are generated, not drawn by hand. To change the castle or the knights, edit
 the scripts in `tools/scene/` and run `tools/scene/build.sh` (needs Node 22, gcc, Python with numpy and Pillow;

@@ -97,6 +97,26 @@ let now = '';
 async function at(seconds: number) { await film(...(JSON.parse(now) as [string, number, number])); step(seconds); }
 Object.assign(self, { film: (name: string, n = 7, you = 0) => { now = JSON.stringify([name, n, you]); return film(name, n, you); }, at, step, tell, FILMS: Object.keys(FILMS), pair: (name: string, n = 7, you = 0) => FILMS[name]!(n, you) });
 
+/**
+ * How long a picture takes on this machine, film by film, next to the table at rest before it. Reading one pixel back makes
+ * the graphics card finish, so the numbers also mean something above 60 pictures a second.
+ */
+interface Cost { film: string; rest: number; mid: number; worst: number; tris: number; calls: number }
+async function bench(n = 7, say: (c: Cost) => void = () => {}, every = .2): Promise<Cost[]> {
+  const all: Cost[] = [], px = new Uint8Array(4), nth = (a: number[], q: number) => a.sort((x, y) => x - y)[Math.min(a.length - 1, Math.floor(a.length * q))]!;
+  for (const name of Object.keys(FILMS).filter((f) => f !== 'roles')) {
+    await film(name, n, 0);
+    const s = scene()!, gl = document.querySelector<HTMLCanvasElement>('.stage canvas')!.getContext('webgl2')!;
+    const one = (dt: number) => { const t0 = performance.now(); s.snap(dt); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); return performance.now() - t0; };
+    const film_: number[] = []; let tris = 0, calls = 0;
+    while (document.querySelector('.film-frame')) { film_.push(one(every)); tris = Math.max(tris, s.stats.tris); calls = Math.max(calls, s.stats.calls); await wait(0); }
+    s.snap(3); const rest = Array.from({ length: 12 }, () => one(.03)), c = { film: name, rest: nth(rest, .5), mid: nth(film_, .5), worst: nth(film_, .95), tris, calls };
+    all.push(c); say(c);
+  }
+  return all;
+}
+Object.assign(self, { bench });
+
 const bar = document.getElementById('bar')!;
 if (q.has('bare')) bar.remove();
 else {
@@ -105,5 +125,7 @@ else {
   const start = () => { now = JSON.stringify([which.value, +size.value, +seat.value]); };
   go.textContent = 'Play'; go.onclick = async () => { start(); await at(0); scene()!.pause(false); };
   when.oninput = async () => { start(); out.value = `${when.value} s`; await at(+when.value); };
-  bar.append(which, size, ' seats, you are ', seat, go, when, out);
+  const time = document.createElement('button'), table = document.createElement('pre'); time.textContent = 'Measure'; table.style.margin = '6px 0 0';
+  time.onclick = async () => { table.textContent = 'ms per picture        table  film  worst  triangles  calls\n'; await bench(+size.value, (c) => { table.textContent += `${c.film.padEnd(20)}${c.rest.toFixed(1).padStart(7)}${c.mid.toFixed(1).padStart(6)}${c.worst.toFixed(1).padStart(7)}${String(c.tris).padStart(11)}${String(c.calls).padStart(7)}\n`; }); table.textContent += 'done'; };
+  bar.append(which, size, ' seats, you are ', seat, go, when, out, time, table);
 }

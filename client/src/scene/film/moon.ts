@@ -9,8 +9,7 @@ import { between, breathe, ease, from, mixShot, mixV, rnd, span, swell, track } 
 import type { Film, Lamp, Pose, Shot, Spark, Stand } from './types';
 
 export interface MoonFacts { evil: number[]; striker: number; swords: SwordLook[] }
-/** Colours of the air on either side of the change; the end is Scene's own 'blood'. */
-const NIGHT = { moon: [1, 1, 1] as V3, warm: 1, fog: [.0145, .0315, .0445] as V3 };
+/** Colours of the air after the change: Scene's own 'blood' and 'dawn'. */
 export const BLOOD = { moon: [.85, .27, .16] as V3, warm: .26, fog: [.042, .009, .012] as V3 };
 export const DAWN = { moon: [1.7, 1.0, .64] as V3, warm: .95, fog: [.072, .043, .036] as V3, blood: 0, dawn: 1 };
 
@@ -46,8 +45,8 @@ export function moon(c: Stand, q: MoonFacts): Film {
       return {
         shot: breathe(shot, s), k: ease(s / .8) * (1 - ease(span(s, LEN - .75, .75))), knights, lamps, sparks, away: hero && s < LEN - .6 ? away : undefined,
         glow: q.swords.map((w) => (w === 'won' ? 1 + joy * .9 - red * .55 : 0)),
-        mood: { moon: mixV(NIGHT.moon, BLOOD.moon, red), fog: mixV(NIGHT.fog, BLOOD.fog, red), warm: mixN(NIGHT.warm * (1 + joy * .35) * (1 - burnt * .88), BLOOD.warm, ease(span(s, 3.6, 1.2))), blood: red },
-        flame: (i) => (i < c.onTable ? 1 - span(s, out(i), .22) + joy * .25 : 1 - .3 * red * rnd(i)),
+        mood: { moon: mixV(c.now.moon, BLOOD.moon, red), fog: mixV(c.now.fog, BLOOD.fog, red), warm: mixN(mixN(c.now.warm, 1, ease(s)) * (1 + joy * .35) * (1 - burnt * .88), BLOOD.warm, ease(span(s, 3.6, 1.2))), blood: red, dawn: c.now.dawn * (1 - red) },
+        flame: (i) => (i < c.onTable ? mixN(c.lit(i), 1, ease(s / .5)) * (1 - span(s, out(i), .22)) + joy * .25 * (1 - span(s, out(i), .22)) : 1 - .3 * red * rnd(i)),
       };
     },
   };

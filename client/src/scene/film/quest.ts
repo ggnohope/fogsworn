@@ -33,7 +33,7 @@ export function quest(c: Stand, q: QuestFacts): Film {
   return {
     kind: 'quest', len, turn: 0, cues, lines,
     frame(s) {
-      const k = ease(s / .9) * (1 - ease(span(s, len - .9, .9))), closer = ease(span(s, tell - .30, .8));
+      const rise = ease(s / .9), k = rise * (1 - ease(span(s, len - .9, .9))), closer = ease(span(s, tell - .30, .8));
       const shaken = hurt.reduce((a, t) => a + jolt(s, t + .2, 5), 0), blow = jolt(s, tell, q.success ? 3 : 5);
       const things: Thing[] = [], lamps: Lamp[] = [], sparks: Spark[] = [];
       const gone = ease(span(s, tell - .32, .34));
@@ -75,7 +75,9 @@ export function quest(c: Stand, q: QuestFacts): Film {
         shot: breathe(mixShot(wide, near, closer), s, shaken * .22 + (q.success ? blow * .10 : blow * .55)), k, knights, swords: swords(s), away: s > tell - .1 && s < len - .6 ? away : clear, things, lamps, sparks,
         glow: q.before.map((b, i) => (i !== q.quest ? (b === 'won' ? 1 : 0) : s < tell ? 0 : q.success ? ease(span(s, tell, .5)) * (q.fails ? .8 : 1) : 0)),
         sword: { i: q.quest, shake: shaken * .05 * Math.sin(s * 70) + (s > last + .1 && s < tell ? .010 * Math.sin(s * 58) : 0), drop: !q.success && s >= tell ? track(s, [[tell, 0], [tell + .42, 1, 'in']]) : undefined },
-        flame: (i) => 1 - dip * (i < c.onTable && i % 3 !== 0 ? 1 : .25) - shaken * .3 * rnd(i + Math.floor(s * 20)),
+        // the candles come up again for the cards; only the answer makes the light brighter or lets it sink
+        mood: { ...c.now, warm: mixN(mixN(c.now.warm, 1, rise), s < tell ? 1 : c.then.warm, ease(span(s, tell, .8))) },
+        flame: (i) => (i < c.onTable ? mixN(c.lit(i), 1, rise) : 1) - dip * (i < c.onTable && i % 3 !== 0 ? 1 : .25) - shaken * .3 * rnd(i + Math.floor(s * 20)) + (q.success && s > tell ? .25 * ease(span(s, tell, .5)) : 0),
       };
     },
   };

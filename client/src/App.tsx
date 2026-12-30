@@ -6,6 +6,7 @@ import Rules from './rules/Rules';
 import Settings from './settings/Settings';
 import { errorText, setLang, t, useLang } from './shared/i18n';
 import { clearError, leaveRoom, playHere, useStore } from './shared/net';
+import { useAmbience } from './shared/ambience';
 import { toggleMute, useMuted } from './shared/sound';
 import { Door, Eye, Help, Sound, Tune } from './art/icons';
 import FilmFrame from './scene/FilmFrame';
@@ -15,8 +16,9 @@ import Stage, { preloadStage, togglePov, usePov, useStage } from './scene/Stage'
 export default function App() {
   const lang = useLang();
   const muted = useMuted();
-  const { connected, error, replaced } = useStore();
+  const { connected, error, replaced, at } = useStore();
   const { state, film } = usePlayback(); // the newest state, or the one before while its cutscene plays
+  useAmbience(state, film !== null, at);
   const [rules, setRules] = useState(false);
   const [settings, setSettings] = useState(false);
   const playing = !!state?.game;
