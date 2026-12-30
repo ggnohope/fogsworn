@@ -1,9 +1,23 @@
 import { useSyncExternalStore } from 'react';
 
-/** Short synthesised cues. Quiet by default: friends are talking over them. */
-type Cue = 'turn' | 'seal' | 'flip' | 'success' | 'fail' | 'end';
+/** Every sound is made on the spot, no files to load. Quiet by default: friends are talking over them. */
+export type Cue =
+  | 'turn' | 'seal' | 'flip' | 'success' | 'fail' | 'end'
+  // the cutscenes
+  | 'card' | 'good' | 'crack' | 'blaze' | 'break' | 'puff' | 'gust' | 'eyes' | 'draw' | 'heart' | 'swing' | 'drum' | 'dawn';
+
+/** Where a sound goes: the speakers, or a recording. */
+export interface Desk { ctx: BaseAudioContext; out: AudioNode; noise: AudioBuffer }
+export function openDesk(ctx: BaseAudioContext): Desk {
+  const noise = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate), data = noise.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  const out = ctx.createDynamicsCompressor();
+  out.connect(ctx.destination);
+  return { ctx, out, noise };
+}
+
 const KEY = 'fs.muted';
-let ctx: AudioContext | null = null;
+let live: { ctx: AudioContext; desk: Desk } | null = null;
 let muted = false;
 try { muted = localStorage.getItem(KEY) === '1'; } catch { /* storage unavailable */ }
 const listeners = new Set<() => void>();
@@ -11,40 +25,74 @@ const listeners = new Set<() => void>();
 // Browsers only allow sound after a touch or a key.
 const unlock = () => {
   try {
-    ctx ??= new AudioContext();
-    void ctx.resume();
+    if (!live) { const ctx = new AudioContext(); live = { ctx, desk: openDesk(ctx) }; }
+    void live.ctx.resume();
   } catch { /* no audio on this device */ }
 };
 addEventListener('pointerdown', unlock);
 addEventListener('keydown', unlock);
 
-function tone(freq: number, at: number, length: number, gain: number, type: OscillatorType = 'sine', slide = 1) {
-  if (!ctx) return;
-  const t = ctx.currentTime + at;
-  const osc = ctx.createOscillator();
-  const vol = ctx.createGain();
-  osc.type = type;
-  osc.frequency.setValueAtTime(freq, t);
-  if (slide !== 1) osc.frequency.exponentialRampToValueAtTime(freq * slide, t + length);
-  vol.gain.setValueAtTime(0.0001, t);
-  vol.gain.exponentialRampToValueAtTime(gain * 0.3, t + 0.012);
-  vol.gain.exponentialRampToValueAtTime(0.0001, t + length);
-  osc.connect(vol).connect(ctx.destination);
-  osc.start(t);
-  osc.stop(t + length + 0.05);
+/** A gain that jumps to `peak` and dies away in `length` seconds. */
+function fade(d: Desk, at: number, peak: number, length: number, attack = 0.012): GainNode {
+  const g = d.ctx.createGain();
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(peak, at + attack);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + Math.max(length, attack + 0.02));
+  g.connect(d.out);
+  return g;
 }
+function tone(d: Desk, freq: number, at: number, length: number, gain: number, type: OscillatorType = 'sine', slide = 1, attack?: number) {
+  const o = d.ctx.createOscillator();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, at);
+  if (slide !== 1) o.frequency.exponentialRampToValueAtTime(freq * slide, at + length);
+  o.connect(fade(d, at, gain * 0.3, length, attack));
+  o.start(at);
+  o.stop(at + length + 0.05);
+}
+/** Noise behind a filter that slides from one pitch to another: air, dust, a blade. */
+function hiss(d: Desk, kind: BiquadFilterType, from: number, to: number, at: number, length: number, gain: number, q = 0.8, attack = 0.004) {
+  const n = d.ctx.createBufferSource(), f = d.ctx.createBiquadFilter();
+  n.buffer = d.noise;
+  n.loop = true;
+  f.type = kind;
+  f.Q.value = q;
+  f.frequency.setValueAtTime(from, at);
+  f.frequency.exponentialRampToValueAtTime(to, at + length);
+  n.connect(f).connect(fade(d, at, gain * 0.3, length, attack));
+  n.start(at, (at * 7.31) % 2);
+  n.stop(at + length + 0.05);
+}
+/** Struck metal: partials that are not in tune with each other. */
+const metal = (d: Desk, base: number, at: number, length: number, gain: number) => [1, 2.76, 5.4, 8.93].forEach((r, i) => tone(d, base * r, at, length / (1 + i * 0.7), gain / (1 + i), 'sine', 1, 0.002));
 
-const CUES: Record<Cue, () => void> = {
-  turn: () => { tone(784, 0, 1.4, 0.5); tone(1571, 0, 0.8, 0.16); tone(2350, 0, 0.4, 0.08); },
-  seal: () => tone(190, 0, 0.12, 0.5, 'triangle', 0.6),
-  flip: () => { tone(95, 0, 0.35, 0.9, 'sine', 0.6); tone(62, 0.05, 0.5, 0.7, 'sine', 0.7); },
-  success: () => [294, 370, 440, 587].forEach((f, i) => tone(f, i * 0.09, 1.3, 0.35, 'triangle')),
-  fail: () => { tone(233, 0, 0.9, 0.35, 'sawtooth', 0.5); tone(247, 0.02, 0.7, 0.25, 'square', 0.45); },
-  end: () => [147, 220, 294].forEach((f) => tone(f, 0, 2.4, 0.4, 'triangle')),
+const CUES: Record<Cue, (d: Desk, t: number) => void> = {
+  turn: (d, t) => { tone(d, 784, t, 1.4, 0.5); tone(d, 1571, t, 0.8, 0.16); tone(d, 2350, t, 0.4, 0.08); },
+  seal: (d, t) => tone(d, 190, t, 0.12, 0.5, 'triangle', 0.6),
+  flip: (d, t) => { tone(d, 95, t, 0.35, 0.9, 'sine', 0.6); tone(d, 62, t + 0.05, 0.5, 0.7, 'sine', 0.7); },
+  success: (d, t) => [294, 370, 440, 587].forEach((f, i) => tone(d, f, t + i * 0.09, 1.3, 0.35, 'triangle')),
+  fail: (d, t) => { tone(d, 233, t, 0.9, 0.35, 'sawtooth', 0.5); tone(d, 247, t + 0.02, 0.7, 0.25, 'square', 0.45); },
+  end: (d, t) => [147, 220, 294].forEach((f) => tone(d, f, t, 2.4, 0.4, 'triangle')),
+
+  card: (d, t) => hiss(d, 'bandpass', 900, 3200, t, 0.22, 1.1, 0.9, 0.07),
+  good: (d, t) => { tone(d, 587, t, 0.9, 0.36, 'triangle'); tone(d, 1174, t, 0.6, 0.12); hiss(d, 'highpass', 5000, 7000, t, 0.12, 0.12); },
+  crack: (d, t) => { hiss(d, 'bandpass', 2600, 500, t, 0.16, 1.7, 1.4); metal(d, 410, t, 0.5, 0.4); tone(d, 92, t, 0.5, 1.1, 'sine', 0.45); },
+  blaze: (d, t) => { hiss(d, 'bandpass', 300, 2400, t, 1.1, 0.7, 0.7, 0.25); [294, 370, 440, 587, 880].forEach((f, i) => tone(d, f, t + 0.10 + i * 0.05, 2.0, 0.30, 'triangle', 1, 0.05)); tone(d, 73, t, 1.2, 0.8); },
+  break: (d, t) => { hiss(d, 'bandpass', 3400, 300, t, 0.35, 1.8, 1.1); metal(d, 330, t, 1.6, 0.6); metal(d, 262, t + 0.42, 1.1, 0.5); hiss(d, 'bandpass', 1800, 700, t + 0.42, 0.14, 1.0, 1.2); tone(d, 110, t, 1.3, 1.1, 'sine', 0.35); },
+  puff: (d, t) => hiss(d, 'lowpass', 1500, 260, t, 0.24, 0.7, 0.7, 0.02),
+  gust: (d, t) => { hiss(d, 'bandpass', 240, 620, t, 2.8, 2.2, 1.1, 1.0); hiss(d, 'bandpass', 520, 300, t + 0.9, 2.6, 1.3, 2.2, 0.9); },
+  eyes: (d, t) => { tone(d, 55, t, 1.6, 0.8, 'sine', 0.9, 0.05); tone(d, 116, t, 1.5, 0.55, 'triangle', 0.9, 0.05); tone(d, 123, t, 1.5, 0.45, 'triangle', 0.88, 0.05); hiss(d, 'lowpass', 500, 90, t, 0.5, 0.8); },
+  draw: (d, t) => { hiss(d, 'bandpass', 1700, 6200, t, 0.55, 0.9, 3.0, 0.12); metal(d, 720, t + 0.38, 2.0, 0.4); },
+  heart: (d, t) => { tone(d, 62, t, 0.24, 1.5, 'sine', 0.6, 0.006); tone(d, 128, t, 0.14, 0.5, 'triangle', 0.6, 0.006); tone(d, 52, t + 0.21, 0.3, 1.1, 'sine', 0.6, 0.006); tone(d, 108, t + 0.21, 0.14, 0.35, 'triangle', 0.6, 0.006); },
+  swing: (d, t) => hiss(d, 'bandpass', 700, 4200, t, 0.2, 1.8, 1.3, 0.09),
+  drum: (d, t) => { tone(d, 118, t, 1.2, 2.0, 'sine', 0.36, 0.003); tone(d, 190, t, 0.3, 0.7, 'triangle', 0.5, 0.003); hiss(d, 'lowpass', 1100, 90, t, 0.2, 1.5); },
+  dawn: (d, t) => [147, 220, 294, 370, 440].forEach((f, i) => tone(d, f, t + i * 0.22, 3.4 - i * 0.2, 0.34, 'triangle', 1, 0.5)),
 };
+/** Puts a sound on a desk at a second of that desk's own clock. */
+export const cueOn = (d: Desk, cue: Cue, at: number) => CUES[cue](d, at);
 
 export function play(cue: Cue) {
-  if (!muted && ctx?.state === 'running') CUES[cue]();
+  if (!muted && live?.ctx.state === 'running') CUES[cue](live.desk, live.ctx.currentTime + 0.005);
 }
 
 export function toggleMute() {

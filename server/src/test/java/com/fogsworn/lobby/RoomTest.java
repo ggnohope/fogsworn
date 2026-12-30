@@ -199,6 +199,43 @@ class RoomTest {
     }
 
     @Test
+    void theBloodMoonDoesNotEatTheHuntersTime() {
+        start(5);
+        for (int q = 0; q < 3; q++) {
+            sendTeam();
+            for (int s : room.game().team()) act(s, "a", "card", "ok", true);
+            seconds(9);
+            for (int i = 0; i < 5; i++) act(i, "a", "ready");
+        }
+        assertEquals(Phase.ASSASSIN, room.game().phase);
+        long left = ((Number) ((Map<?, ?>) players.getFirst().room().get("clock")).get("left")).longValue();
+        assertEquals(room.game().settings.strike * 1000 + Room.MOON_MS, left);
+        seconds(room.game().settings.strike + 3);
+        assertEquals(Phase.ASSASSIN, room.game().phase);
+        seconds(3);
+        assertEquals(Phase.OVER, room.game().phase);
+    }
+
+    @Test
+    void aComputerAssassinWaitsForTheBloodMoon() {
+        int hunts = 0;
+        for (int round = 0; round < 60 && hunts < 5; round++) {
+            Room r = Room.create("MOON" + round, store);
+            Fake me = new Fake();
+            r.join(me, "Me", "fish", null);
+            for (int i = 1; i < 7; i++) r.handle(me, Map.of("t", "bot"));
+            r.handle(me, Map.of("t", "start"));
+            long t = now;
+            for (int i = 0; i < 20_000 && !r.game().over() && r.game().phase != Phase.ASSASSIN; i++) r.tick(t += 500);
+            if (r.game().over() || r.game().striker == 0) continue;
+            hunts++;
+            for (long end = t + Room.MOON_MS; t < end; ) r.tick(t += 500);
+            assertEquals(Phase.ASSASSIN, r.game().phase);
+        }
+        assertEquals(5, hunts);
+    }
+
+    @Test
     void theClockWaitsAMinuteForALostLeaderThenMovesOn() {
         start(5);
         for (int i = 0; i < 5; i++) act(i, "a", "ready");

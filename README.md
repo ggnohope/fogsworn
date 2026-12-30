@@ -60,7 +60,7 @@ cd client && npm install && npm run dev    # http://localhost:5173, proxies /ws 
 - `mvn test` in `server/`: rules, whole games with computer players at every table size, and a test that no view
   sent to a player gives away what that player may not know.
 - `node scripts/smoke-multiplayer.mjs http://localhost:8080 7`: plays a full game over real sockets.
-- `npm run typecheck` in `client/`.
+- `npm run typecheck` in `client/`, and `npm run check:films`: no cutscene tells its ending early.
 
 Rooms are saved as `data/rooms/CODE.jsonl` and replayed after a restart. `DATA_DIR=/path` moves the folder,
 `DATA_DIR=none` turns saving off.
@@ -76,6 +76,24 @@ Rooms are saved as `data/rooms/CODE.jsonl` and replayed after a restart. `DATA_D
   a frame only has to shade the knights. On slow devices the scene lowers its resolution, then drops the moving
   shadows. `localStorage['fs.q'] = 'low'` or `'high'` fixes the level.
 - **No WebGL2?** There is no second table to maintain. The seats become a plain list of names with the same marks and buttons, a card says why, and **Try again** reloads the page into the same seat. The same list stands in while the scene loads, and a scene that is lost in the middle of a game comes back by itself; after three losses in a minute it gives up.
+
+### Cutscenes
+
+A quest's result, the blood moon and the assassin's strike play as short films over the same table. `client/src/scene/film/`
+has one file for each, `types.ts` says what a film may take over (camera, poses, candles, light), and `motion.ts` has the
+timing and camera tools.
+
+- `playback.ts` compares each new state with the one before. While a film plays, the page stays on the old state, so no
+  button, score or sound tells the ending first. If the table moves on, the film is cut and the page catches up.
+- A film only gets what this player's page was sent. Up to the black screen, a strike that finds Merlin and one that
+  misses are the same film.
+- A tap skips a film on that page only. **Settings** has three speeds: normal, twice as fast, off. Off is the default when
+  the device asks for less motion. A page that just connected, sits in the background or draws under 9 pictures a second
+  shows the table as it is, without a film.
+- The server adds the length of the blood moon to the assassin's clock (`MOON_MS` in `Room.java`). A new film in front of a
+  decision needs the same.
+- `npm run dev`, then http://localhost:5173/film.html: every film at every table size, with a slider to any second. It is
+  not part of the build.
 
 The files in `client/public/scene/` are generated, not drawn by hand. To change the castle or the knights, edit
 the scripts in `tools/scene/` and run `tools/scene/build.sh` (needs Node 22, gcc, Python with numpy and Pillow;

@@ -66,6 +66,38 @@ export function part(gl: WebGL2RenderingContext, buf: ArrayBuffer, at0: number, 
   return { vao, n: ni, tris: ni / 3, lo: [f(0), f(1), f(2)], size: f(3) };
 }
 
+/** Takes some triangles of a stored model out into a model of their own. */
+export function carve(buf: ArrayBuffer, at0: number, keep: (tri: V3[]) => boolean): ArrayBuffer {
+  const d = new DataView(buf, at0), nv = d.getUint32(0, true), ni = d.getUint32(4, true), f = (i: number) => d.getFloat32(8 + i * 4, true), idx = at0 + 24 + nv * 16, out: number[] = [];
+  const corner = (v: number): V3 => [0, 1, 2].map((q) => f(q) + (d.getUint16(24 + v * 16 + q * 2, true) / 65535) * f(3)) as V3;
+  const ids = new DataView(buf, idx);
+  for (let i = 0; i < ni; i += 3) { const t = [0, 2, 4].map((o) => ids.getUint16(i * 2 + o, true)); if (keep(t.map(corner))) out.push(...t); }
+  return pack(new Uint8Array(buf, at0 + 24, nv * 16), out, [f(0), f(1), f(2)], f(3));
+}
+/** Boxes as a model: [centre, half size, #colour, material]. Materials as in MODEL_F. */
+export function boxes(list: [V3, V3, string, number][]): ArrayBuffer {
+  const size = 2, lo: V3 = [-1, -1, -1], v = new DataView(new ArrayBuffer(list.length * 24 * 16)), out: number[] = [];
+  let n = 0;
+  for (const [c, h, colour, material] of list) for (let axis = 0; axis < 3; axis++) for (const side of [-1, 1]) {
+    const u = (axis + 1) % 3, w = (axis + 2) % 3, first = n, col = hex(colour);
+    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
+      const p = [...c] as V3; p[axis] = p[axis]! + side * h[axis]!; p[u] = p[u]! + a * h[u]!; p[w] = p[w]! + b * h[w]!;
+      for (let q = 0; q < 3; q++) { v.setUint16(n * 16 + q * 2, Math.round(((p[q]! - lo[q]!) / size) * 65535), true); v.setInt8(n * 16 + 8 + q, q === axis ? side * 127 : 0); v.setUint8(n * 16 + 12 + q, Math.round(Math.sqrt(col[q]!) * 255)); }
+      v.setUint8(n * 16 + 6, 255); v.setUint8(n * 16 + 7, material);
+      n++;
+    }
+    out.push(...(side > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]).map((i) => first + i));
+  }
+  return pack(new Uint8Array(v.buffer), out, lo, size);
+}
+/** The layout part() reads. */
+function pack(verts: Uint8Array, ids: number[], lo: V3, size: number): ArrayBuffer {
+  const o = new ArrayBuffer(24 + verts.length + ids.length * 2), d = new DataView(o);
+  d.setUint32(0, verts.length / 16, true); d.setUint32(4, ids.length, true); [...lo, size].forEach((x, i) => d.setFloat32(8 + i * 4, x, true));
+  new Uint8Array(o, 24, verts.length).set(verts); new Uint16Array(o, 24 + verts.length).set(ids);
+  return o;
+}
+
 export async function picture(url: string): Promise<ImageBitmap | HTMLImageElement> {
   const img = new Image();
   img.decoding = 'async';

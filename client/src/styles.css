@@ -229,3 +229,14 @@ fieldset > .check { justify-content: flex-start; }
 @media (max-width: 899px) and (orientation: portrait) { .chat-button { position: absolute; right: 12px; top: 2px; width: 46px; height: 46px; padding: 0; border-radius: 50%; background: rgba(20, 34, 45, .94); } }
 @media (max-height: 500px) and (orientation: landscape) { .game .no-3d { align-self: start; margin: 4px 0 0 12px; width: calc(54% - 12px); padding: 4px 10px; } .room:not(.lit) .ring { width: 54%; margin: auto auto auto 0; gap: 6px; padding: 6px 12px; } .talk { left: auto; top: 0; width: 45%; height: auto; min-height: 0; border-width: 0 0 0 1px; border-radius: 0; padding-top: 50px; } }
 @keyframes sheet { from { transform: translateY(40%); opacity: 0; } }
+
+/* a cutscene: the interface steps back, the chat may stay */
+.film-frame { position: fixed; inset: 0; z-index: 2; cursor: pointer; animation: film-in .5s; }
+.film-frame::before, .film-frame::after { content: ''; position: absolute; left: 0; right: 0; height: clamp(38px, 9dvh, 92px); background: #04070a; animation: bar .6s cubic-bezier(.2, .8, .2, 1); } .film-frame::before { top: 0; transform-origin: top; } .film-frame::after { bottom: 0; transform-origin: bottom; }
+.film-frame p { position: absolute; z-index: 1; left: 0; right: 0; bottom: calc(clamp(38px, 9dvh, 92px) + 22px); padding: 0 20px; text-align: center; font: 600 clamp(21px, 3.4vw, 32px)/1.25 var(--title); text-wrap: balance; text-shadow: 0 0 18px #000, 0 2px 6px #000; animation: film-in .5s; }
+.film-frame button { position: absolute; z-index: 1; right: max(10px, env(safe-area-inset-right)); bottom: calc((clamp(38px, 9dvh, 92px) - 44px) / 2); color: var(--paper); text-shadow: 0 0 6px #000; }
+.filming .game > :not(.talk), .filming .game::before, .filming .topbar .wordmark { opacity: 0; visibility: hidden; } .filming .topbar, .filming .game { z-index: 3; }
+@media (min-width: 900px) and (min-height: 501px) { .filming:has(.talk) .film-frame p, .filming:has(.talk) .film-frame button { right: 352px; } }
+@media (max-width: 899px), (max-height: 500px) { .filming .talk { visibility: hidden; } }
+@keyframes film-in { from { opacity: 0; } } @keyframes bar { from { transform: scaleY(0); } }
+.pick legend { margin-bottom: 8px; } .pick .row { display: grid; grid-template-columns: repeat(3, 1fr); } .pick button { padding: 10px 6px; } .pick button[aria-pressed=true] { background: var(--candle); border-color: var(--candle); color: #22160a; } .pick .hint { margin-top: 10px; }

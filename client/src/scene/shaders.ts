@@ -92,15 +92,15 @@ export const DEPTH_V = `layout(location=0) in vec3 aP; layout(location=2) in vec
 export const DEPTH_F = `void main(){}`;
 
 export const SKY_V = `out vec2 q; void main(){ q=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.); gl_Position=vec4(q,1.,1.); }`;
-export const SKY_F = `in vec2 q; out vec4 o; uniform vec3 uRight, uUp, uFwd; uniform sampler2D uSky, uGrain; ${AIR}
+export const SKY_F = `in vec2 q; out vec4 o; uniform vec3 uRight, uUp, uFwd; uniform float uTurn; uniform sampler2D uSky, uGrain; ${AIR}
 void main(){
-  vec3 d=normalize(uFwd+uRight*q.x+uUp*q.y); vec3 c; float az=atan(d.x,-d.z), el=asin(d.y);
+  vec3 d=normalize(uFwd+uRight*q.x+uUp*q.y); vec3 c; float az=atan(d.x,-d.z)+uTurn, el=asin(d.y); az-=6.2831853*floor(az/6.2831853+.5);
   if(d.y>-.006){ // the picture covers 200 degrees; behind you it folds back on itself, and both ends melt together
     float u=az/3.4907+.5, v=1.-(el+.015)/.95, over=max(abs(az)-1.6,0.), side=sign(az); if(over>0.) u=.5+side*(.4584-over*.16);
     c=texture(uSky,vec2(u,v)).rgb; if(over>.4) c=mix(c,texture(uSky,vec2(1.-u,v)).rgb,.5*smoothstep(.4,1.5416,over)); c*=c*1.6; }
   else{ float t=-(uEye.y+.9)/d.y; vec2 p=uEye.xz+d.xz*t; float T=uMood.z*.018; float a=texture(uGrain,p*vec2(.035,.11)+vec2(T,T*.6)).r, b=texture(uGrain,p*vec2(.09,.26)-vec2(T*1.7,T)).r, w=a+b-1.;
     float path=exp(-pow(abs(az+w*.25)*6.5,2.))*smoothstep(.02,.30,w+.17)*exp(-t*.004); c=vec3(.006,.013,.019)+vec3(.02,.034,.045)*smoothstep(-.1,.35,w)+vec3(.75,1.13,1.45)*uMoon*.30*path; c=mix(c,vec3(.0145,.031,.044),1.-exp(-t*.02)); }
-  c*=mix(vec3(1.),uMoon/max(uMoon.b,.01),.8); c=mix(c,c*vec3(1.7,.36,.38)+vec3(.010,0.,0.),uMood.x); c=mix(c,c*vec3(1.1,1.,.9)+mix(vec3(.24,.095,.036),vec3(.022,.052,.095),smoothstep(.0,.30,abs(el)))*(d.y>0.?1.:.42),uMood.y);
+  float disc=smoothstep(.10,.30,dot(c,vec3(.33)))*step(0.,d.y); c*=mix(vec3(1.),uMoon/max(uMoon.b,.01),.8); c=mix(c,c*vec3(1.7,.36,.38)+vec3(.010,0.,0.),uMood.x); c=mix(c,vec3(1.0,.012,.006)*(.35+.65*disc),disc*uMood.x); c=mix(c,c*vec3(1.1,1.,.9)+mix(vec3(.24,.095,.036),vec3(.022,.052,.095),smoothstep(.0,.30,abs(el)))*(d.y>0.?1.:.42),uMood.y);
   float haze=exp(-abs(d.y)*9.)*.35; c=mix(c,uFog*1.2,haze); o=vec4(tone(c),1.);
 }`;
 
@@ -116,6 +116,8 @@ void main(){
   if(kind<1.5){ // flame
     float y=q.y*.5+.5, s=(texture(uGrain,vec2(ph*.37,y*.12-T*.22+ph)).r-.5)*.9*y; float w=.62*pow(max(1.-y,0.),.62)*pow(y+.02,.28); float k=smoothstep(w,w*.35,abs(q.x*.8+s)); vec3 f=mix(vec3(1.,.36,.05),vec3(1.,.78,.34),k*(1.-y*.6)); f=mix(vec3(.12,.2,.75),f,smoothstep(.02,.24,y)); float a=k*smoothstep(0.,.08,y); o=vec4(f*c.rgb*a,a*.25); return; }
   if(kind<2.5){ float g=max(1.-r,0.); o=vec4(c.rgb*(g*g*.55+pow(g,6.)*.9),0.); return; } // halo
+  if(kind>4.5&&kind<5.5){ // the red moon behind a strike
+    float a=smoothstep(1.,.985,r), k=.35+1.1*texture(uGrain,q*.23+.31).r-.45*texture(uGrain,q*.6+.1).r; vec3 m=c.rgb*k*(.55+.45*sqrt(max(1.-r*r,0.))); o=vec4(tone(m)*a,a); return; }
   vec2 u=kind>5.5?wp.xz*.075:vec2(wp.x*.06+ph,wp.y*.13); float a=texture(uGrain,u+vec2(T*.0055,T*.002+ph)).r, b=texture(uGrain,u*1.9-vec2(T*.008,ph)).r, m=smoothstep(.36,.78,a*.62+b*.5);
   if(kind>5.5){ float R=length(wp.xz); m*=smoothstep(4.2,6.8,R)*smoothstep(15.,9.,R)*smoothstep(6.5,1.5,wp.z); }
   else if(kind>3.5&&kind<4.5){ m=(.35+.65*m)*smoothstep(1.,.2,abs(q.x))*smoothstep(1.,.55,q.y)*smoothstep(-1.,-.2,q.y); o=vec4(c.rgb*uMoon*m,0.); return; } // moon shaft

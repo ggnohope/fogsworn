@@ -6,6 +6,7 @@ import { act, emote, send, useStore } from '../shared/net';
 import { play } from '../shared/sound';
 import type { Emote, GameJ, RoomJ, StateMsg } from '../shared/types';
 import NoStage from '../scene/NoStage';
+import { usePlayback } from '../scene/playback';
 import { seatRef, useFreeSpace } from '../scene/Stage';
 import Bubbles from '../chat/Bubbles';
 import GameChat, { ChatButton, useChatOpen } from '../chat/GameChat';
@@ -181,16 +182,17 @@ function HostMenu({ room, you }: { room: RoomJ; you: number }) {
 }
 
 function useCues(game: GameJ, turn: boolean) {
+  const { filmed } = usePlayback();
   const last = useRef({ step: -1, turn: false });
   useEffect(() => {
     const before = last.current;
     last.current = { step: game.step, turn };
     if (before.step === -1) return;
-    if (before.step !== game.step) {
+    if (before.step !== game.step && filmed !== game.step) {
       if (game.phase === 'VOTE_RESULT') play('flip');
       else if (game.phase === 'QUEST_RESULT') play(game.quests.at(-1)!.success ? 'success' : 'fail');
       else if (game.phase === 'OVER') play('end');
     }
     if (turn && (!before.turn || before.step !== game.step)) play('turn');
-  }, [game, turn]);
+  }, [game, turn, filmed]);
 }
