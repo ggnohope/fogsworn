@@ -79,19 +79,23 @@ Rooms are saved as `data/rooms/CODE.jsonl` and replayed after a restart. `DATA_D
 
 ### Cutscenes
 
-A quest's result, the blood moon and the assassin's strike play as short films over the same table. `client/src/scene/film/`
-has one file for each, `types.ts` says what a film may take over (camera, poses, candles, light), and `motion.ts` has the
-timing and camera tools.
+Seven moments play as short films over the same table, one file each in `client/src/scene/film/`: the way in, the votes, the
+team leaving, a quest's result, the blood moon, the assassin's strike and the end. `types.ts` says what a film may take over
+(camera, poses, candles, light), and `motion.ts` has the timing and camera tools.
 
 - `playback.ts` compares each new state with the one before. While a film plays, the page stays on the old state, so no
   button, score or sound tells the ending first. If the table moves on, the film is cut and the page catches up.
 - A film only gets what this player's page was sent. Up to the black screen, a strike that finds Merlin and one that
-  misses are the same film.
-- A tap skips a film on that page only. **Settings** has three speeds: normal, twice as fast, off. Off is the default when
+  misses are the same film; up to the show of hands, so are all votes.
+- The night of the roles is not a film: the table goes dark for as long as the role card is held, and only the eyes that
+  role may know stay lit (`nightOf` in `look.ts`). It sounds the same for every role, because friends are listening.
+- Some of it belongs to the table and stays with films off: the leader's candle goes round, a candle goes out for every
+  team turned down, and mist covers the table after the fourth.
+- A tap skips a film on that page only. **Settings** has three speeds: normal, fast, off. Off is the default when
   the device asks for less motion. A page that just connected, sits in the background or draws under 9 pictures a second
   shows the table as it is, without a film.
-- The server adds the length of the blood moon to the assassin's clock (`MOON_MS` in `Room.java`). A new film in front of a
-  decision needs the same.
+- The server adds the length of a film to the clock of the phase it opens (`OPEN_MS`, `GATE_MS` and `MOON_MS` in
+  `Room.java`), and computer players wait for it. A new film in front of a decision needs the same.
 - `npm run dev`, then http://localhost:5173/film.html: every film at every table size, with a slider to any second. It is
   not part of the build.
 

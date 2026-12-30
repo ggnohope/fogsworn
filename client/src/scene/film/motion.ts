@@ -1,5 +1,5 @@
 /** Timing and camera tools shared by the cutscenes. Every film is a function of its own clock only, so any second of it can be drawn again. */
-import { at, chain, clamp, mixN, RY, T, turn, type Mat, type V3 } from '../gl';
+import { at, chain, clamp, mixN, RX, RY, S, T, turn, type Mat, type V3 } from '../gl';
 import type { Shot, Stand } from './types';
 
 /** Slow start, slow end. */
@@ -54,3 +54,7 @@ export function toward(c: Stand, seat: number, p: V3): number {
 }
 /** The same numbers every time, from a seed. */
 export const rnd = (k: number) => { const x = Math.sin(k * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+/** Where the right hand of a seated knight is when the arm is turned so: see bend() in shaders.ts. */
+export const hand = (seat: Mat, ar: number, ary = 0): V3 => at(chain(seat, S(.94, 1, .97), T(.40, 1.14, 0), RY(ary), RX(-ar)), [-.09, -.08, .92]);
+/** The eyes of a seated knight. */
+export const eyesOf = (seat: Mat): V3 => at(seat, [0, 1.86, .34]);

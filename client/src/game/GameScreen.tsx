@@ -41,7 +41,7 @@ export default function GameScreen({ state, game }: { state: StateMsg; game: Gam
   const [chatting, setChatting] = useChatOpen();
   useFreeSpace(hud, foot, false, talk);
 
-  useCues(game, turn);
+  useCues(game, turn, you);
   useEffect(() => {
     document.title = turn ? `● ${t('team.you', { n: game.sizes[game.quest]! }).split('.')[0]}` : 'Fogsworn';
     if (turn && game.phase !== 'TEAM') document.title = '● Fogsworn';
@@ -181,18 +181,21 @@ function HostMenu({ room, you }: { room: RoomJ; you: number }) {
   );
 }
 
-function useCues(game: GameJ, turn: boolean) {
+function useCues(game: GameJ, turn: boolean, you: number) {
   const { filmed } = usePlayback();
-  const last = useRef({ step: -1, turn: false });
+  const last = useRef({ step: -1, turn: false, chosen: false });
+  const chosen = game.phase === 'TEAM' && !!game.me && game.team.includes(you);
   useEffect(() => {
     const before = last.current;
-    last.current = { step: game.step, turn };
+    last.current = { step: game.step, turn, chosen };
     if (before.step === -1) return;
     if (before.step !== game.step && filmed !== game.step) {
-      if (game.phase === 'VOTE_RESULT') play('flip');
+      if (game.phase === 'VOTE_RESULT') { play('flip'); if (game.rejects === 4) play('low'); }
       else if (game.phase === 'QUEST_RESULT') play(game.quests.at(-1)!.success ? 'success' : 'fail');
       else if (game.phase === 'OVER') play('end');
     }
     if (turn && (!before.turn || before.step !== game.step)) play('turn');
-  }, [game, turn, filmed]);
+    // a light touch of metal, only for the one who was picked by somebody else
+    if (chosen && !before.chosen && game.leader !== you) play('chosen');
+  }, [game, turn, filmed, chosen, you]);
 }

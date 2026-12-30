@@ -30,8 +30,8 @@ public final class Room {
     /** Cards are never turned over sooner than this, so a quick answer gives nobody away. */
     static final long MIN_QUEST_MS = 8_000;
     static final long VOTE_RESULT_MS = 8_000, QUEST_RESULT_MS = 12_000;
-    /** The blood moon rises on every page before the hunt for Merlin: nobody loses thinking time to it. */
-    static final long MOON_MS = 5_000;
+    /** Cutscenes at the start of a phase with a clock: the way in, the team walking out, the blood moon. Nobody loses thinking time to them. */
+    static final long OPEN_MS = 6_000, GATE_MS = 5_000, MOON_MS = 5_000;
     static final int MAX_WRONG_PINS = 5;
     private static final long EMOTE_GAP_MS = 3_000;
     /** Everyone sees the same table talk: this many lines are kept, and one player may add this many in this time. */
@@ -499,7 +499,12 @@ public final class Room {
             case QUEST_RESULT -> QUEST_RESULT_MS;
             default -> secs == 0 ? -1 : secs * 1000;
         };
-        scene = game.phase == Phase.ASSASSIN ? MOON_MS : 0;
+        scene = switch (game.phase) {
+            case ROLES -> OPEN_MS;
+            case QUEST -> GATE_MS;
+            case ASSASSIN -> MOON_MS;
+            default -> 0;
+        };
         if (left >= 0) left += scene;
         total = left;
     }

@@ -1,6 +1,6 @@
 /** What every surface shares: the air between it and you, and how light becomes a colour on screen. */
 const AIR = `
-uniform vec3 uEye, uMoonDir, uMoon, uWarm, uFog; uniform vec4 uMood; // mood: blood, dawn, time, exposure
+uniform vec3 uEye, uMoonDir, uMoon, uWarm, uFog; uniform vec4 uMood; uniform float uVeil; // mood: blood, dawn, time, exposure
 vec3 tone(vec3 c){
   c*=1.95*uMood.w; c=clamp((c*(2.51*c+.03))/(c*(2.43*c+.59)+.14),0.,1.); c=pow(c,vec3(1./2.2));
   float l=dot(c,vec3(.3,.6,.1)); c=mix(vec3(l),c,1.10); c=mix(c,c*vec3(.93,1.,1.07),(1.-smoothstep(0.,.5,l))*(1.-uMood.x));
@@ -10,6 +10,8 @@ vec3 air(vec3 c,vec3 p){
   vec3 d=p-uEye; float D=length(d); d/=D; float far=max(D-9.,0.);
   float low=exp(-max(p.y+.2,0.)*.55), f=1.-exp(-far*(.006+.014*low)-max(length(p.xz)-8.,0.)*.040*low);
   float g=max(dot(d,vec3(-.1786,.1701,-.9640)),0.); g*=g*g; vec3 fog=uFog*(1.+1.3*g*g); // brighter toward the moon
+  if(uVeil>0.){ // mist climbing over the table: its top is uneven and drifts
+    float w=sin(p.x*1.3+uMood.z*.5)*sin(p.z*1.1-uMood.z*.4)*.22, h=uVeil*3.4+w; f=1.-(1.-f)*(1.-smoothstep(h,h-1.5,p.y)*min(uVeil*1.6,1.)*(1.-exp(-D*(.18+.55*uVeil)))); fog*=1.+uVeil*(1.1-1.55*uMood.x); }
   return mix(c,fog,f);
 }`;
 /** Up to six moving lights: lanterns, shining swords, the red glow of the last phase. */
@@ -101,7 +103,7 @@ void main(){
   else{ float t=-(uEye.y+.9)/d.y; vec2 p=uEye.xz+d.xz*t; float T=uMood.z*.018; float a=texture(uGrain,p*vec2(.035,.11)+vec2(T,T*.6)).r, b=texture(uGrain,p*vec2(.09,.26)-vec2(T*1.7,T)).r, w=a+b-1.;
     float path=exp(-pow(abs(az+w*.25)*6.5,2.))*smoothstep(.02,.30,w+.17)*exp(-t*.004); c=vec3(.006,.013,.019)+vec3(.02,.034,.045)*smoothstep(-.1,.35,w)+vec3(.75,1.13,1.45)*uMoon*.30*path; c=mix(c,vec3(.0145,.031,.044),1.-exp(-t*.02)); }
   float disc=smoothstep(.10,.30,dot(c,vec3(.33)))*step(0.,d.y); c*=mix(vec3(1.),uMoon/max(uMoon.b,.01),.8); c=mix(c,c*vec3(1.7,.36,.38)+vec3(.010,0.,0.),uMood.x); c=mix(c,vec3(1.0,.012,.006)*(.35+.65*disc),disc*uMood.x); c=mix(c,c*vec3(1.1,1.,.9)+mix(vec3(.24,.095,.036),vec3(.022,.052,.095),smoothstep(.0,.30,abs(el)))*(d.y>0.?1.:.42),uMood.y);
-  float haze=exp(-abs(d.y)*9.)*.35; c=mix(c,uFog*1.2,haze); o=vec4(tone(c),1.);
+  float haze=exp(-abs(d.y)*9.)*.35; c=mix(c,uFog*1.2,haze); if(uVeil>0.) c=mix(c,uFog*(2.1-1.55*uMood.x),smoothstep(uVeil*1.15,uVeil*1.15-.7,d.y)*uVeil); o=vec4(tone(c),1.);
 }`;
 
 /** Flames, halos, mist and soft contact shadows, all in one instanced draw. Colour is premultiplied; alpha 0 adds light. */
@@ -119,7 +121,8 @@ void main(){
   if(kind>4.5&&kind<5.5){ // the red moon behind a strike
     float a=smoothstep(1.,.985,r), k=.35+1.1*texture(uGrain,q*.23+.31).r-.45*texture(uGrain,q*.6+.1).r; vec3 m=c.rgb*k*(.55+.45*sqrt(max(1.-r*r,0.))); o=vec4(tone(m)*a,a); return; }
   vec2 u=kind>5.5?wp.xz*.075:vec2(wp.x*.06+ph,wp.y*.13); float a=texture(uGrain,u+vec2(T*.0055,T*.002+ph)).r, b=texture(uGrain,u*1.9-vec2(T*.008,ph)).r, m=smoothstep(.36,.78,a*.62+b*.5);
-  if(kind>5.5){ float R=length(wp.xz); m*=smoothstep(4.2,6.8,R)*smoothstep(15.,9.,R)*smoothstep(6.5,1.5,wp.z); }
+  if(kind>6.5) m=smoothstep(.30,.72,a*.62+b*.5)*smoothstep(1.,.62,r);
+  else if(kind>5.5){ float R=length(wp.xz); m*=smoothstep(4.2,6.8,R)*smoothstep(15.,9.,R)*smoothstep(6.5,1.5,wp.z); }
   else if(kind>3.5&&kind<4.5){ m=(.35+.65*m)*smoothstep(1.,.2,abs(q.x))*smoothstep(1.,.55,q.y)*smoothstep(-1.,-.2,q.y); o=vec4(c.rgb*uMoon*m,0.); return; } // moon shaft
   else m*=smoothstep(1.,.35,r);
   float k=m*c.a; if(k<.004) discard;

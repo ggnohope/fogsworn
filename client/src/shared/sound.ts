@@ -2,8 +2,11 @@ import { useSyncExternalStore } from 'react';
 
 /** Every sound is made on the spot, no files to load. Quiet by default: friends are talking over them. */
 export type Cue =
-  | 'turn' | 'seal' | 'flip' | 'success' | 'fail' | 'end'
+  | 'turn' | 'seal' | 'flip' | 'success' | 'fail' | 'end' | 'chosen'
+  // the night of the roles: the same two for every role, because friends are listening
+  | 'hush' | 'wake'
   // the cutscenes
+  | 'bell' | 'light' | 'lantern' | 'step' | 'low'
   | 'card' | 'good' | 'crack' | 'blaze' | 'break' | 'puff' | 'gust' | 'eyes' | 'draw' | 'heart' | 'swing' | 'drum' | 'dawn';
 
 /** Where a sound goes: the speakers, or a recording. */
@@ -73,7 +76,15 @@ const CUES: Record<Cue, (d: Desk, t: number) => void> = {
   success: (d, t) => [294, 370, 440, 587].forEach((f, i) => tone(d, f, t + i * 0.09, 1.3, 0.35, 'triangle')),
   fail: (d, t) => { tone(d, 233, t, 0.9, 0.35, 'sawtooth', 0.5); tone(d, 247, t + 0.02, 0.7, 0.25, 'square', 0.45); },
   end: (d, t) => [147, 220, 294].forEach((f) => tone(d, f, t, 2.4, 0.4, 'triangle')),
+  chosen: (d, t) => { metal(d, 980, t, 0.9, 0.34); metal(d, 1310, t + 0.09, 1.1, 0.26); },
+  hush: (d, t) => { hiss(d, 'lowpass', 1500, 240, t, 0.3, 0.8, 0.7, 0.02); hiss(d, 'lowpass', 1300, 220, t + 0.13, 0.3, 0.6, 0.7, 0.02); tone(d, 65, t + 0.1, 2.6, 0.36, 'sine', 0.94, 0.5); tone(d, 98, t + 0.1, 2.4, 0.13, 'triangle', 0.95, 0.6); },
+  wake: (d, t) => { hiss(d, 'bandpass', 500, 1700, t, 0.4, 0.5, 0.8, 0.12); tone(d, 294, t + 0.05, 1.0, 0.16, 'triangle', 1, 0.08); },
 
+  bell: (d, t) => { [196, 392.5, 467, 588, 784].forEach((f, i) => tone(d, f, t, 3.6 / (1 + i * 0.35), [0.55, 0.4, 0.26, 0.16, 0.1][i]!, 'sine', 1, 0.004)); hiss(d, 'bandpass', 2200, 900, t, 0.06, 0.25); },
+  light: (d, t) => { hiss(d, 'bandpass', 700, 2600, t, 0.26, 0.55, 0.9, 0.05); tone(d, 440, t + 0.04, 0.9, 0.13, 'triangle', 1, 0.05); tone(d, 660, t + 0.06, 0.7, 0.07, 'sine', 1, 0.05); },
+  lantern: (d, t) => { hiss(d, 'bandpass', 420, 2100, t, 0.6, 0.6, 0.8, 0.12); [294, 440, 587].forEach((f, i) => tone(d, f, t + 0.05 + i * 0.06, 1.5, 0.26, 'triangle', 1, 0.05)); metal(d, 1240, t + 0.02, 0.5, 0.1); },
+  step: (d, t) => { hiss(d, 'lowpass', 520, 130, t, 0.11, 1.9, 0.8, 0.006); hiss(d, 'bandpass', 1500, 900, t + 0.02, 0.07, 0.22); tone(d, 84, t, 0.12, 0.5, 'sine', 0.6, 0.004); metal(d, 1900, t + 0.05, 0.12, 0.035); },
+  low: (d, t) => { tone(d, 49, t, 3.4, 0.62, 'sine', 0.92, 0.9); tone(d, 73.4, t, 3.2, 0.27, 'triangle', 0.94, 0.9); tone(d, 77.8, t + 0.3, 2.8, 0.17, 'triangle', 0.94, 0.9); hiss(d, 'bandpass', 260, 420, t, 3.0, 1.2, 1.2, 1.1); },
   card: (d, t) => hiss(d, 'bandpass', 900, 3200, t, 0.22, 1.1, 0.9, 0.07),
   good: (d, t) => { tone(d, 587, t, 0.9, 0.36, 'triangle'); tone(d, 1174, t, 0.6, 0.12); hiss(d, 'highpass', 5000, 7000, t, 0.12, 0.12); },
   crack: (d, t) => { hiss(d, 'bandpass', 2600, 500, t, 0.16, 1.7, 1.4); metal(d, 410, t, 0.5, 0.4); tone(d, 92, t, 0.5, 1.1, 'sine', 0.45); },

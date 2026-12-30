@@ -17,23 +17,30 @@ function roles(n: number): RoleId[] {
   const evil = [1, 5, 4, 8].map((s) => s % n).slice(0, EVILS[n]!), kinds: RoleId[] = ['MORGANA', 'ASSASSIN', 'MORDRED', 'OBERON'];
   return Array.from({ length: n }, (_, i) => (evil.includes(i) ? kinds[evil.indexOf(i)]! : i === 3 ? 'MERLIN' : i === 2 ? 'PERCIVAL' : 'KNIGHT'));
 }
-interface Facts { phase: Phase; step: number; done: { team: number[]; fails: number }[]; target?: number; reason?: GameJ['reason'] }
+interface Facts { phase: Phase; step: number; done: { team: number[]; fails: number }[]; target?: number; reason?: GameJ['reason']; /** Teams turned down before this one, and the votes on it. */ rejects?: number; yes?: number }
 function state(n: number, you: number, f: Facts): StateMsg {
   const R = roles(n), sizes = SIZES[n]!, needs = [1, 1, 1, n > 6 ? 2 : 1, 1], evil = R.flatMap((r, i) => (EVIL_ROLES.includes(r) ? [i] : [])), over = f.phase === 'OVER';
-  const quests: QuestJ[] = f.done.map((q, i) => ({ ...q, success: q.fails < needs[i]! })), at = f.phase === 'QUEST' ? quests.length : quests.length - 1, team = teamOf(n, at);
-  const proposals: ProposalJ[] = Array.from({ length: at + 1 }, (_, i) => ({ quest: i, leader: i % n, team: teamOf(n, i), approved: true, votes: R.map((_, s) => s % 3 !== 1), missed: R.map(() => false) }));
+  const quests: QuestJ[] = f.done.map((q, i) => ({ ...q, success: q.fails < needs[i]! })), open = ['ROLES', 'TEAM', 'VOTE', 'VOTE_RESULT', 'QUEST'].includes(f.phase), at = open ? quests.length : quests.length - 1, team = teamOf(n, at), before = f.rejects ?? 0, result = f.phase === 'VOTE_RESULT', approved = f.yes === undefined || f.yes * 2 > n;
+  const votes = f.yes === undefined ? R.map((_, s) => s % 3 !== 1) : R.map((_, s) => (s * 3 + 1) % n < f.yes!), missed = R.map(() => false), leader = (at + before) % n;
+  const proposals: ProposalJ[] = f.phase === 'ROLES' ? [] : [...Array.from({ length: at }, (_, i) => ({ quest: i, leader: i % n, team: teamOf(n, i), approved: true, votes, missed })), ...Array.from({ length: before }, (_, i) => ({ quest: at, leader: (at + i) % n, team, approved: false, votes, missed })),
+    ...(f.phase === 'TEAM' ? [] : [{ quest: at, leader, team, ...(f.phase === 'VOTE' ? {} : { approved, votes, missed }) }])];
   return {
     t: 'state', you,
-    room: { code: 'FILMS', host: 0, watchers: [], locked: false, chatOn: true, suggested: [], pin: '0000', clock: { left: 60000, total: 90000, paused: false, waiting: false },
+    room: { code: 'FILMS', host: 0, watchers: [], locked: false, chatOn: true, suggested: [], pin: '0000', clock: { left: 60000, total: 60000, paused: false, waiting: false },
       settings: { auto: true, extra: [], reveal: 20, discuss: 120, vote: 20, quest: 20, strike: 90, call: '' },
       seats: R.map((_, i) => ({ name: NAMES[i]!, helm: HELMS[(i * 3 + 3) % 10] as Helm, bot: false, online: true, away: false, auto: false, ready: true })) },
     game: {
-      phase: f.phase, step: f.step, quest: at, leader: at % n, rejects: 0, sizes, needs, inPlay: R, team, quests, proposals, done: [], cardsIn: 0,
+      phase: f.phase, step: f.step, quest: at, leader, rejects: result ? (approved ? 0 : before + 1) : over && f.reason === 'REJECTS' ? 5 : f.phase === 'QUEST' ? 0 : before, sizes, needs, inPlay: R, team: f.phase === 'TEAM' || f.phase === 'ROLES' ? [] : team, quests, proposals, done: [], cardsIn: 0,
       ...(f.phase === 'ASSASSIN' || over ? { striker: R.indexOf('ASSASSIN'), target: f.target ?? -1 } : {}), ...(f.phase === 'ASSASSIN' ? { evil } : {}),
-      ...(over ? { roles: R, reason: f.reason, winner: f.reason === 'MERLIN_FOUND' ? 'EVIL' : 'GOOD' } : {}),
-      ...(you >= 0 ? { me: { role: R[you]!, side: evil.includes(you) ? 'EVIL' : 'GOOD', evil: [], maybeMerlin: [], played: true } } : {}),
+      ...(over ? { roles: R, reason: f.reason, winner: f.reason === 'MERLIN_SAFE' ? 'GOOD' : 'EVIL' } : {}),
+      ...(you >= 0 ? { me: { role: R[you]!, side: evil.includes(you) ? 'EVIL' : 'GOOD', ...sees(R, you), played: true } } : {}),
     },
   } as StateMsg;
+}
+/** What a role is told: as GameView.java. */
+function sees(R: RoleId[], you: number): { evil: number[]; maybeMerlin: number[] } {
+  const seats = (...r: RoleId[]) => R.flatMap((x, i) => (r.includes(x) && i !== you ? [i] : [])), me = R[you]!;
+  return { evil: me === 'MERLIN' ? seats('MORGANA', 'ASSASSIN', 'OBERON', 'HENCHMAN') : EVIL_ROLES.includes(me) && me !== 'OBERON' ? seats('MORGANA', 'ASSASSIN', 'MORDRED', 'HENCHMAN') : [], maybeMerlin: me === 'PERCIVAL' ? seats('MERLIN', 'MORGANA') : [] };
 }
 const teamOf = (n: number, q: number) => Array.from({ length: SIZES[n]![q]! }, (_, i) => (q * 2 + i) % n).sort((a, b) => a - b);
 
@@ -47,7 +54,18 @@ const hunt = (pick: (r: RoleId[]) => number, reason: GameJ['reason']): Pair => (
   const target = pick(roles(n)), done = won(n);
   return [state(n, you, { phase: 'ASSASSIN', step: 20, done, target }), state(n, you, { phase: 'OVER', step: 21, done, target, reason })];
 };
+const ballot = (before: number, yes: (n: number) => number, quests = 0): Pair => (n, you) => {
+  const done = Array.from({ length: quests }, (_, i) => ({ team: teamOf(n, i), fails: 0 })), f = { done, rejects: before, yes: yes(n) };
+  return [state(n, you, { ...f, phase: 'VOTE', step: 4 }), state(n, you, { ...f, phase: 'VOTE_RESULT', step: 5 })];
+};
+const most = (n: number) => Math.floor(n / 2) + 1, few = (n: number) => Math.floor(n / 2);
 const FILMS: Record<string, Pair> = {
+  open: (n, you) => { const s = state(n, you, { phase: 'ROLES', step: 0, done: [] }); return [{ ...s, room: { ...s.room, clock: undefined }, game: null }, s]; },
+  roles: (n, you) => { const s = state(n, you, { phase: 'ROLES', step: 0, done: [] }); return [s, s]; },
+  'vote yes': ballot(0, most), 'vote no': ballot(0, few), 'vote 3 yes': ballot(2, most, 1), 'vote 4 no': ballot(3, few, 1), 'vote 5 no': ballot(4, few, 1),
+  gate: (n, you) => { const f = { done: [], rejects: 0, yes: most(n) }; return [state(n, you, { ...f, phase: 'VOTE_RESULT', step: 5 }), state(n, you, { ...f, phase: 'QUEST', step: 6 })]; },
+  'end three lost': (n, you) => { const done = [1, 0, 1, 2].map((fails, i) => ({ team: teamOf(n, i), fails })); return [state(n, you, { phase: 'QUEST_RESULT', step: 20, done }), state(n, you, { phase: 'OVER', step: 21, done, reason: 'QUESTS' })]; },
+  'end rejected': (n, you) => { const f = { done: [{ team: teamOf(n, 0), fails: 0 }], rejects: 4, yes: few(n) }; return [state(n, you, { ...f, phase: 'VOTE_RESULT', step: 20 }), state(n, you, { ...f, phase: 'OVER', step: 21, reason: 'REJECTS' })]; },
   'quest won': quest([0]), 'quest lost': quest([0, 1]), 'quest 3 lost by 2': quest([0, 1, 2]), 'quest 4 held': quest([1, 0, 0, 1]), 'quest 5 won': quest([1, 0, 0, 2, 0]),
   moon: (n, you) => [state(n, you, { phase: 'QUEST_RESULT', step: 18, done: won(n) }), state(n, you, { phase: 'ASSASSIN', step: 19, done: won(n) })],
   'strike found': hunt((r) => r.indexOf('MERLIN'), 'MERLIN_FOUND'), 'strike missed': hunt((r) => r.lastIndexOf('KNIGHT'), 'MERLIN_SAFE'), 'strike none': hunt(() => -1, 'MERLIN_SAFE'),

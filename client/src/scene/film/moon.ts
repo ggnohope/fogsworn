@@ -12,6 +12,7 @@ export interface MoonFacts { evil: number[]; striker: number; swords: SwordLook[
 /** Colours of the air on either side of the change; the end is Scene's own 'blood'. */
 const NIGHT = { moon: [1, 1, 1] as V3, warm: 1, fog: [.0145, .0315, .0445] as V3 };
 export const BLOOD = { moon: [.85, .27, .16] as V3, warm: .26, fog: [.042, .009, .012] as V3 };
+export const DAWN = { moon: [1.7, 1.0, .64] as V3, warm: .95, fog: [.072, .043, .036] as V3, blood: 0, dawn: 1 };
 
 const RISE = 3.15, LEN = 5;
 export function moon(c: Stand, q: MoonFacts): Film {

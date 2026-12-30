@@ -19,6 +19,12 @@ export interface Pose {
   eyes?: number;
   /** Face down on the table, 0 to 1. */
   slump?: number;
+  /** How solid the knight is: 0 gone into the mist. */
+  fade?: number;
+  /** Out on the causeway, this many seconds from the gate. */
+  walk?: number;
+  /** The lantern of a chosen knight, 0 to 1. */
+  lantern?: number;
   /** Stands here instead of at the chair. */
   at?: Mat;
   /** A sword in the right hand, or what is left of one. tilt: the angle between arm and blade. */
@@ -29,7 +35,7 @@ export interface Pose {
 export interface Thing { part: string; m: Mat; glow?: number; fade?: number }
 /** Place, how quickly it fades with distance, colour. */
 export type Lamp = [V3, number, V3];
-/** Place, width, height, kind (2 a glow, 5 the red moon), phase, colour, alpha: see SPRITE_F. */
+/** Place, width, height, kind (2 a glow, 3 a bank of mist, 5 the red moon), phase, colour, alpha: see SPRITE_F. */
 export type Spark = [V3, number, number, number, number, V3, number?];
 export interface Mood { moon: V3; warm: number; fog: V3; blood: number; dawn: number }
 
@@ -45,7 +51,8 @@ export interface Frame {
   flame?: (candle: number) => number;
   swords?: SwordLook[];
   glow?: number[];
-  hideSwords?: boolean;
+  /** How far the swords of the table are gone: true or 1 altogether. */
+  hideSwords?: boolean | number;
   /** Candles taken off the table because they stand before the lens. */
   away?: readonly number[];
   /** One sword of the table that trembles, or is just breaking: drop goes from 0 (whole) to 1 (its upper half lies there). */
@@ -55,15 +62,21 @@ export interface Frame {
   sparks?: Spark[];
   /** Turns the sky and its light, in radians. */
   sky?: number;
+  /** The lens is outside the ruins, whose walls were only made to be seen from within. */
+  outside?: boolean;
+  /** Mist that rises from the floor: 0 none, 1 over everybody's head. */
+  veil?: number;
 }
 
 /** A line of text under the picture: a key of i18n.ts and its values. */
 export interface Line { at: number; key: string; vars?: Record<string, string | number> }
 
 export interface Film {
-  kind: 'quest' | 'moon' | 'strike';
+  kind: 'open' | 'vote' | 'gate' | 'quest' | 'moon' | 'strike' | 'end';
   /** Seconds at normal speed. */
   len: number;
+  /** The last seconds, in which the camera goes back to the player: another film may start instead. */
+  tail?: number;
   /** From this second on the table under the film is the one after the event. */
   turn: number;
   cues: readonly (readonly [number, Cue])[];

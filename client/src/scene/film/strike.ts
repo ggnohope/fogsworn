@@ -4,14 +4,13 @@
  */
 import { chain, mixN, T, type V3 } from '../gl';
 import type { Cue } from '../../shared/sound';
-import { BLOOD } from './moon';
+import { BLOOD, DAWN } from './moon';
 import { beside, between, breathe, ease, fall, from, glide, jolt, mixShot, mixV, rnd, span, swell, toward, track } from './motion';
 import type { Film, Lamp, Line, Pose, Shot, Spark, Stand } from './types';
 
 export interface StrikeFacts { striker: number; /** -1: the clock ran out and nobody was named. */ target: number; merlin: number; found: boolean; evil: number[]; names: string[] }
 
 const DARK = { moon: [.30, .085, .05] as V3, warm: .03, fog: [.017, .0035, .005] as V3, blood: 1, dawn: 0 };
-const DAWN = { moon: [1.7, 1.0, .64] as V3, warm: .95, fog: [.072, .043, .036] as V3, blood: 0, dawn: 1 };
 const STEP = 1.45, LIFT = 2.35, DOWN = 4.0, BLACK = 4.14, TELL = 4.70;
 /** The blade over the head, and at rest beside the leg. tilt: see Pose.hold. */
 const HIGH = { ar: 1.62, ary: -.30, al: 1.42, aly: -.72, tilt: 4.35 };
@@ -36,7 +35,7 @@ export function strike(c: Stand, q: StrikeFacts): Film {
   const lines: Line[] = q.found ? [{ at: TELL + .35, key: 'film.found', vars: { name: q.names[q.target]! } }] : [{ at: TELL + .35, key: 'film.missed', vars: { name: q.names[q.target]! } }, { at: RISE + .2, key: 'film.merlin', vars: { name: q.names[q.merlin]! } }];
 
   return {
-    kind: 'strike', len, turn: BLACK + .1, cues, lines,
+    kind: 'strike', len, turn: BLACK + .1, tail: 1, cues, lines,
     frame(s) {
       const knights: Record<number, Pose> = {}, lamps: Lamp[] = [], sparks: Spark[] = [], T1 = chair;
       const spotOn = (m: Float32Array, z: number, y: number, g: number, col: V3): Lamp => [[m[12]! + m[8]! * z, y, m[14]! + m[10]! * z], .9, [col[0] * g, col[1] * g, col[2] * g]];
@@ -89,7 +88,7 @@ function mercy(c: Stand, q: StrikeFacts): Film {
   const own = c.seat(q.striker), len = 6.8, SINK = 3.0;
   const a = from(own, [-.70, 1.30, 2.75], [.10, 1.80, 0], .86, .32, .02), b = from(own, [-.30, 1.50, 3.1], [0, 1.62, 0], .88, .40), away = between(c, [a, b]);
   return {
-    kind: 'strike', len, turn: 3.2,
+    kind: 'strike', len, turn: 3.2, tail: 1,
     cues: [[0, 'gust'], [.15, 'draw'], [1.3, 'heart'], [2.0, 'heart'], [2.6, 'heart'], [SINK + .9, 'dawn']],
     lines: [{ at: SINK + .3, key: 'film.mercy' }, { at: SINK + 1.7, key: 'film.merlin', vars: { name: q.names[q.merlin]! } }],
     frame(s) {

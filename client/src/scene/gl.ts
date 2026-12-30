@@ -74,15 +74,16 @@ export function carve(buf: ArrayBuffer, at0: number, keep: (tri: V3[]) => boolea
   for (let i = 0; i < ni; i += 3) { const t = [0, 2, 4].map((o) => ids.getUint16(i * 2 + o, true)); if (keep(t.map(corner))) out.push(...t); }
   return pack(new Uint8Array(buf, at0 + 24, nv * 16), out, [f(0), f(1), f(2)], f(3));
 }
-/** Boxes as a model: [centre, half size, #colour, material]. Materials as in MODEL_F. */
-export function boxes(list: [V3, V3, string, number][]): ArrayBuffer {
+/** Boxes as a model: [centre, half size, #colour, material, turned round the upright axis]. Materials as in MODEL_F. */
+export function boxes(list: [V3, V3, string, number, number?][]): ArrayBuffer {
   const size = 2, lo: V3 = [-1, -1, -1], v = new DataView(new ArrayBuffer(list.length * 24 * 16)), out: number[] = [];
   let n = 0;
-  for (const [c, h, colour, material] of list) for (let axis = 0; axis < 3; axis++) for (const side of [-1, 1]) {
+  for (const [c, h, colour, material, r = 0] of list) for (let axis = 0; axis < 3; axis++) for (const side of [-1, 1]) {
     const u = (axis + 1) % 3, w = (axis + 2) % 3, first = n, col = hex(colour);
     for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
       const p = [...c] as V3; p[axis] = p[axis]! + side * h[axis]!; p[u] = p[u]! + a * h[u]!; p[w] = p[w]! + b * h[w]!;
-      for (let q = 0; q < 3; q++) { v.setUint16(n * 16 + q * 2, Math.round(((p[q]! - lo[q]!) / size) * 65535), true); v.setInt8(n * 16 + 8 + q, q === axis ? side * 127 : 0); v.setUint8(n * 16 + 12 + q, Math.round(Math.sqrt(col[q]!) * 255)); }
+      const m = [0, 0, 0]; m[axis] = side; const cr = Math.cos(r), sr = Math.sin(r); [p[0], p[2]] = [p[0] * cr + p[2] * sr, p[2] * cr - p[0] * sr]; [m[0], m[2]] = [m[0]! * cr + m[2]! * sr, m[2]! * cr - m[0]! * sr];
+      for (let q = 0; q < 3; q++) { v.setUint16(n * 16 + q * 2, Math.round(((p[q]! - lo[q]!) / size) * 65535), true); v.setInt8(n * 16 + 8 + q, Math.round(m[q]! * 127)); v.setUint8(n * 16 + 12 + q, Math.round(Math.sqrt(col[q]!) * 255)); }
       v.setUint8(n * 16 + 6, 255); v.setUint8(n * 16 + 7, material);
       n++;
     }

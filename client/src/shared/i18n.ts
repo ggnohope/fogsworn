@@ -182,6 +182,8 @@ const vi = {
 
   'film.skip': 'Bỏ qua',
   'film.held': 'Có 1 lá Thất bại, nhưng phải đủ hai lá mới hỏng.',
+  'film.open': 'Quanh bàn có {n} hiệp sĩ. {e} người trong đó thuộc phe Ác.',
+  'film.gate': 'Đội lên đường, đi vào sương.',
   'film.three': 'Ba nhiệm vụ đã thành công.',
   'film.hunt': 'Phe Ác còn một cơ hội: tìm ra Merlin.',
   'film.found': '{name} chính là Merlin.',
@@ -462,6 +464,8 @@ const en: Record<Key, string> = {
 
   'film.skip': 'Skip',
   'film.held': 'One Fail card, but this quest takes two to sink.',
+  'film.open': '{n} knights sit at this table. {e} of them serve Evil.',
+  'film.gate': 'The team walks out into the mist.',
   'film.three': 'Three quests have succeeded.',
   'film.hunt': 'Evil has one chance left: find Merlin.',
   'film.found': '{name} is Merlin.',
