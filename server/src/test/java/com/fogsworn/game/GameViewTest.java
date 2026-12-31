@@ -130,4 +130,16 @@ class GameViewTest {
         assertFalse(spectator.contains("\"roles\""), spectator);
         assertFalse(spectator.contains("\"me\""), spectator);
     }
+
+    @Test
+    void theEndTellsWhoStruckAndWhom() {
+        Game g = GameTest.seven();
+        GameTest.quest(g, new int[] {0, 1});
+        GameTest.quest(g, new int[] {0, 1, 2});
+        GameTest.quest(g, new int[] {0, 1, 2});
+        g.act(g.striker, Map.of("a", "aim", "seat", 1));
+        g.act(g.striker, Map.of("a", "strike"));
+        String end = view(g, 2);
+        assertTrue(end.contains("\"striker\":" + g.striker + ",\"target\":1"), end);
+    }
 }

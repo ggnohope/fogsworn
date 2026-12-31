@@ -23,7 +23,7 @@ export default function ActionPanel({ state, game }: { state: StateMsg; game: Ga
       if (!game.me) return <div className="panel-in"><h2>{t('watch.title')}</h2><Claim /></div>;
       return (
         <div className="panel-in">
-          <RoleCard me={game.me} seats={seats} />
+          <RoleCard me={game.me} seats={seats} night />
           <p className="hint">{t('hold.warn')}</p>
           {room.pin && <p className="hint">{t('roles.pin', { pin: room.pin })}</p>}
           {ready ? <p role="status">{t('roles.wait', { d: game.done!.length, n: seats.length })}</p>

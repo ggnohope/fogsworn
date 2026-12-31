@@ -36,6 +36,7 @@ public final class GameView {
             case OVER -> {
                 m.put("winner", g.winner == null ? null : g.winner.name());
                 m.put("reason", g.reason.name());
+                m.put("striker", g.striker);
                 m.put("target", g.target);
                 m.put("roles", Arrays.stream(g.roles).map(Role::name).toList());
             }

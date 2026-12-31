@@ -350,12 +350,11 @@ export function leaveRoom() {
   set({ state: null });
 }
 
+export const getStore = (): Store => store;
+export function subscribe(l: () => void): () => void {
+  listeners.add(l);
+  return () => { listeners.delete(l); };
+}
 export function useStore(): Store {
-  return useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => listeners.delete(l);
-    },
-    () => store,
-  );
+  return useSyncExternalStore(subscribe, getStore);
 }

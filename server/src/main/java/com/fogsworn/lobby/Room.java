@@ -30,6 +30,8 @@ public final class Room {
     /** Cards are never turned over sooner than this, so a quick answer gives nobody away. */
     static final long MIN_QUEST_MS = 8_000;
     static final long VOTE_RESULT_MS = 8_000, QUEST_RESULT_MS = 12_000;
+    /** Cutscenes at the start of a phase with a clock: the way in, the team walking out, the blood moon. Nobody loses thinking time to them. */
+    static final long OPEN_MS = 6_000, GATE_MS = 5_000, MOON_MS = 5_000;
     static final int MAX_WRONG_PINS = 5;
     private static final long EMOTE_GAP_MS = 3_000;
     /** Everyone sees the same table talk: this many lines are kept, and one player may add this many in this time. */
@@ -83,6 +85,8 @@ public final class Room {
     private int clockStep = -1;
     /** Milliseconds left in this phase, or -1 when it has no clock. */
     private long left, total, elapsed, lastTick;
+    /** Milliseconds of this phase that the pages spend on a cutscene. */
+    private long scene;
     private boolean paused, wasWaiting;
     private int wrongPins;
     private final Map<Integer, Long> botDue = new HashMap<>();
@@ -495,6 +499,13 @@ public final class Room {
             case QUEST_RESULT -> QUEST_RESULT_MS;
             default -> secs == 0 ? -1 : secs * 1000;
         };
+        scene = switch (game.phase) {
+            case ROLES -> OPEN_MS;
+            case QUEST -> GATE_MS;
+            case ASSASSIN -> MOON_MS;
+            default -> 0;
+        };
+        if (left >= 0) left += scene;
         total = left;
     }
 
@@ -536,7 +547,7 @@ public final class Room {
         for (int i = 0; i < seats.size(); i++) {
             Seat s = seats.get(i);
             if (!s.bot && !s.auto) continue;
-            long due = botDue.computeIfAbsent(i, k -> now + 1200 + botRng.nextInt(2600));
+            long due = botDue.computeIfAbsent(i, k -> now + scene + 1200 + botRng.nextInt(2600));
             if (now < due) continue;
             int before = game.step;
             if (s.auto && game.phase == Phase.TEAM) {

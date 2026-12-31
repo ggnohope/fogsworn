@@ -32,6 +32,10 @@ jobs:
         working-directory: server
         run: mvn -B package
 
+      - name: No cutscene gives away a role or its ending
+        working-directory: client
+        run: npm run check:films
+
       - name: Multiplayer smoke test against the built jar
         run: |
           PORT=8080 DATA_DIR=none java -jar server/target/fogsworn.jar > server.log 2>&1 &

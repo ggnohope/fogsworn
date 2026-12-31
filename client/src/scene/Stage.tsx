@@ -1,7 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type RefObject } from 'react';
 import { useStore } from '../shared/net';
-import { EVIL_ROLES, type GameJ, type StateMsg } from '../shared/types';
-import type { Look, Mood, Pov, Scene, SwordLook, View } from './scene';
+import type { StateMsg } from '../shared/types';
+import { filmSpeed } from '../shared/prefs';
+import { play } from '../shared/sound';
+import { lookOf, nightOf } from './look';
+import { setPlayer } from './playback';
+import type { Pov, Scene } from './scene';
 
 /** Until the picture is there, and when this device can't draw it, the seats are a plain list of names: see `.room:not(.lit)`. */
 type Status = 'loading' | 'on' | 'failed';
@@ -19,6 +23,15 @@ let pov: Pov = 'third';
 try { if (localStorage.getItem(POV_KEY) === 'first') pov = 'first'; } catch { /* storage unavailable */ }
 export const usePov = () => useSyncExternalStore((cb) => { listeners.add(cb); return () => listeners.delete(cb); }, () => pov);
 export function togglePov(): void { pov = pov === 'first' ? 'third' : 'first'; try { localStorage.setItem(POV_KEY, pov); } catch { /* ignore */ } listeners.forEach((l) => l()); }
+/** The night of the roles: dark for as long as the player holds the role card. It sounds the same whatever the card says. */
+let night = false;
+export function dim(on: boolean): void {
+  if (on === night || (on && (!filmSpeed() || status !== 'on'))) return;
+  night = on;
+  play(on ? 'hush' : 'wake');
+  listeners.forEach((l) => l());
+}
+const useNight = () => useSyncExternalStore((cb) => { listeners.add(cb); return () => listeners.delete(cb); }, () => night);
 /** For slow or strong machines: localStorage fs.q = low | high. Normally the scene finds its own level. */
 function quality(): 'auto' | 'high' | 'low' { try { const q = localStorage.getItem('fs.q'); return q === 'low' || q === 'high' ? q : 'auto'; } catch { return 'auto'; } }
 const code = () => import('./scene');
@@ -26,7 +39,7 @@ const code = () => import('./scene');
 export function preloadStage(): void { if (status === 'loading') void code().then((m) => m.preload()).catch(() => {}); }
 
 // The interface tells the camera which part of the screen is free, and lends it the seat buttons to move.
-let free = { top: 0, bottom: 0, right: 0 };
+let free = { top: 0, bottom: 0, right: 0, side: 0 };
 const seatEls = new Map<number, HTMLElement>();
 /** The scene no longer holds the seats: back to where the page puts them. */
 const letGo = () => { for (const el of seatEls.values()) { el.style.transform = ''; el.classList.remove('gone', 'edge-l', 'edge-r'); } };
@@ -36,12 +49,14 @@ export function useFreeSpace(top: RefObject<HTMLElement>, bottom: RefObject<HTML
   useLayoutEffect(() => {
     const measure = () => {
       const t = top.current?.getBoundingClientRect().bottom ?? 0, box = bottom.current?.getBoundingClientRect(), y = scrolls ? scrollY : 0;
-      free = { top: Math.max(0, t + y), bottom: 0, right: 0 };
+      free = { top: Math.max(0, t + y), bottom: 0, right: 0, side: 0 };
       for (const b of [box, extra?.current?.getBoundingClientRect()]) {
         if (!b) continue;
         if (b.left > innerWidth * .3) free.right = Math.max(free.right, innerWidth - b.left);
         else free.bottom = Math.max(free.bottom, innerHeight - b.top - y);
       }
+      // the chat stays open beside a cutscene where there is room for both: see .filming in styles.css
+      if (extra?.current && innerWidth >= 900 && innerHeight > 500) free.side = innerWidth - extra.current.getBoundingClientRect().left;
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -92,14 +107,14 @@ function placeBubbles(at: (seat: number) => Anchor | undefined, width: number, t
 }
 export default function Stage({ state }: { state: StateMsg }) {
   const box = useRef<HTMLDivElement>(null), scene = useRef<Scene | null>(null), seen = useRef(0);
-  const { emotes } = useStore(), view = usePov();
+  const { emotes } = useStore(), view = usePov(), dark = useNight();
   const latest = useRef(state);
   latest.current = state;
 
   useEffect(() => {
     let live = true, again: ReturnType<typeof setTimeout>, s: Scene | null = null;
     const lost: number[] = [];
-    const drop = (next: Status) => { s?.stop(); scene.current = null; letGo(); tell(next); };
+    const drop = (next: Status) => { setPlayer(null); s?.stop(); scene.current = null; letGo(); tell(next); };
     const open = async () => {
       const cv = document.createElement('canvas');
       box.current!.replaceChildren(cv);
@@ -110,15 +125,16 @@ export default function Stage({ state }: { state: StateMsg }) {
         s.calm = matchMedia('(pointer: coarse)').matches;
         s.pov = pov;
         s.set(lookOf(latest.current));
-        s.insets(free.top, free.bottom, free.right);
+        s.insets(free.top, free.bottom, free.right, free.side);
         await s.start();
       } catch (e) { console.warn('The 3D table can\'t be drawn:', e); if (live) drop('failed'); return; }
       if (!live) { s.stop(); return; }
       scene.current = s;
+      if (import.meta.env.DEV) Object.assign(self, { scene: s }); // for film.html
       const sizes = new WeakMap<HTMLElement, [number, number]>(); // names are measured now and then, not every frame
       let turn = 0;
       s.onSpots = (spots) => {
-        s!.insets(free.top, free.bottom, free.right);
+        s!.insets(free.top, free.bottom, free.right, free.side);
         // the names waiting at the edge stay clear of the panel below
         const last = Math.max(0, ...spots.map((p) => (p.shown && p.edge ? p.y : 0))), first = Math.min(...spots.map((p) => (p.shown && p.edge ? p.y : last)));
         const lift = Math.min(Math.max(0, last + 22 - (innerHeight - free.bottom)), Math.max(0, first - free.top - 20));
@@ -160,6 +176,9 @@ export default function Stage({ state }: { state: StateMsg }) {
       });
       cv.classList.add('ready');
       tell('on');
+      const on = s, films = await import('./film').catch(() => null); // without them the game plays as before
+      if (films && live && scene.current === on) setPlayer({ choose: (before, after) => (on.able ? films.filmFor(before, after) : null), play: (make, after, speed, hooks) => on.play(make, after, speed, hooks), cut: () => on.cut() });
+      if (import.meta.env.DEV) Object.assign(self, { films: !!films });
     };
     void open();
     const size = () => scene.current?.resize();
@@ -167,24 +186,8 @@ export default function Stage({ state }: { state: StateMsg }) {
     return () => { live = false; clearTimeout(again); removeEventListener('resize', size); drop(status === 'failed' ? 'failed' : 'loading'); };
   }, []);
 
-  useEffect(() => { scene.current?.set(lookOf(state)); }, [state]);
+  useEffect(() => { scene.current?.set(dark ? nightOf(state) : lookOf(state)); }, [state, dark]);
   useEffect(() => { if (scene.current) scene.current.pov = view; }, [view]);
   useEffect(() => { for (const e of emotes) if (e.id > seen.current) { seen.current = e.id; scene.current?.emote(e.seat, e.e, e.at); } }, [emotes]);
   return <div className="stage" ref={box} aria-hidden="true" />;
-}
-
-const VIEW: Record<GameJ['phase'], View> = { ROLES: 'table', TEAM: 'table', VOTE: 'table', VOTE_RESULT: 'votes', QUEST: 'gate', QUEST_RESULT: 'swords', ASSASSIN: 'close', OVER: 'end' };
-/** What the table looks like right now. Uses only what this player is allowed to know. */
-export function lookOf({ room, you, game: g }: StateMsg): Look {
-  const here = (i: number) => room.seats[i]!.online || room.seats[i]!.bot || room.seats[i]!.auto;
-  if (!g) return { seats: room.seats.map((s, i) => ({ helm: s.helm, here: here(i) })), you, view: 'lobby', mood: 'night', swords: ['idle', 'idle', 'idle', 'idle', 'idle'], focus: -1 };
-  const last = g.proposals.at(-1), team = g.phase === 'TEAM' ? g.team : g.phase === 'VOTE' || g.phase === 'VOTE_RESULT' ? last!.team : [];
-  const votes = g.phase === 'VOTE_RESULT' ? last!.votes! : null, evil = g.phase === 'ASSASSIN' ? g.evil! : g.phase === 'OVER' ? g.roles!.flatMap((r, i) => (EVIL_ROLES.includes(r) ? [i] : [])) : [];
-  const mood: Mood = g.phase === 'ASSASSIN' ? 'blood' : g.phase !== 'OVER' || !g.winner ? 'night' : g.winner === 'GOOD' ? 'dawn' : 'blood';
-  return {
-    seats: room.seats.map((s, i) => ({ helm: s.helm, here: here(i), lantern: team.includes(i), away: g.phase === 'QUEST' && g.team.includes(i), evil: evil.includes(i), aimed: g.phase === 'ASSASSIN' && g.target === i, vote: votes ? votes[i]! : null })),
-    you, view: VIEW[g.phase], mood,
-    focus: g.phase === 'TEAM' || g.phase === 'VOTE' ? g.leader : g.phase === 'ASSASSIN' ? (g.target! >= 0 ? g.target! : g.striker!) : -1,
-    swords: g.sizes.map((_, i): SwordLook => { const q = g.quests[i]; return q ? (q.success ? 'won' : 'lost') : i === g.quest && g.phase !== 'OVER' && g.phase !== 'ASSASSIN' ? 'now' : 'idle'; }),
-  };
 }
